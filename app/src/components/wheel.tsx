@@ -59,11 +59,14 @@ export function Wheel({ label, items, index, onChange }: Props) {
       accessibilityValue={{ text: items[index] }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={({ nativeEvent }) => step(nativeEvent.actionName === 'increment' ? 1 : -1)}
+      // 다른 다이얼이 도는 동안 만지면 바깥 스크롤 화면이 터치를 가져가므로 알리지 않는다.
+      onTouchStart={(event) => event.stopPropagation()}
       style={styles.wheel}>
       <View style={styles.selected} />
       <ScrollView
         ref={scroll}
         nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         snapToInterval={ROW}
         decelerationRate="fast"

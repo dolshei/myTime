@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, spacing } from '@/constants/theme';
@@ -16,9 +16,15 @@ type Props = {
 
 /** 이전 버튼과 아래쪽 고정 버튼이 있는 입력 화면. */
 export function FormScreen({ title, description, onBack, top, children, footer }: Props) {
+  const window = useWindowDimensions();
+  const [height, setHeight] = useState(window.height);
   return (
-    <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <SafeAreaView style={styles.safe} onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}>
+      <KeyboardAvoidingView
+        style={styles.fill}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        // iOS의 모달은 화면 위쪽에 틈을 두고 뜨므로, 그만큼 더해야 아래 버튼이 키보드에 가려지지 않는다.
+        keyboardVerticalOffset={window.height - height}>
         <View style={styles.bar}>
           {onBack ? (
             <Pressable accessibilityRole="button" accessibilityLabel="이전" onPress={onBack} style={styles.back}>

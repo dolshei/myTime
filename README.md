@@ -36,7 +36,7 @@ npm start                      # i: iOS 시뮬레이터, a: Android 에뮬레이
 
 값이 없는 로그인 방식은 서버가 막습니다.
 
-iOS 개발 빌드에는 Xcode와 CocoaPods가 필요합니다. Apple 로그인 권한 때문에 `npx expo run:ios`는 시뮬레이터에서도 Apple 개발자 인증서를 요구합니다. 인증서가 없으면 서명 없이 빌드해 켜 둔 시뮬레이터에 설치합니다.
+iOS 개발 빌드에는 Xcode와 CocoaPods가 필요합니다. Apple 로그인 권한 때문에 `npx expo run:ios`는 시뮬레이터에서도 Apple 개발자 인증서를 요구합니다. 인증서가 없으면 서명 없이 빌드해 켜 둔 시뮬레이터에 설치합니다. `booted`가 다른 시뮬레이터를 고르지 않도록 하나만 켜 둡니다.
 
 ```bash
 cd app
