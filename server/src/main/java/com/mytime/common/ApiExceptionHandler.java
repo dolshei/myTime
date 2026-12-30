@@ -22,6 +22,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler
+    ProblemDetail handle(InvalidTimeRangeException e) {
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_INPUT", e.getMessage());
+    }
+
     /** 같은 요청이 동시에 들어와 유일 조건에 걸린 경우. */
     @ExceptionHandler
     ProblemDetail handle(DataIntegrityViolationException e) {

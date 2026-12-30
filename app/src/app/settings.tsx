@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -7,8 +6,9 @@ import { Button } from '@/components/button';
 import { ErrorText } from '@/components/error-text';
 import { FormScreen } from '@/components/form-screen';
 import { colors, spacing } from '@/constants/theme';
-import { api, errorMessage, type Member, type Provider } from '@/lib/api';
+import { errorMessage, type Provider } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useMe } from '@/lib/queries';
 import { useSubmit } from '@/lib/use-submit';
 
 const providerNames: Record<Provider, string> = { GOOGLE: 'Google', APPLE: 'Apple', EMAIL: '이메일' };
@@ -17,7 +17,7 @@ export default function SettingsScreen() {
   const { signOut, withdraw } = useAuth();
   const { busy, error, submit } = useSubmit();
   const [withdrawing, setWithdrawing] = useState(false);
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api<Member>('GET', '/api/me') });
+  const me = useMe();
 
   if (withdrawing) {
     return (
@@ -53,6 +53,7 @@ export default function SettingsScreen() {
           <Row label="로그인 방식" value={me.data.providers.map((provider) => providerNames[provider]).join(', ')} />
         </View>
       ) : null}
+      <Button kind="secondary" label="수면 시간, 시작 요일, 영역 바꾸기" onPress={() => router.push('/setup')} />
       <ErrorText message={me.error ? errorMessage(me.error) : null} />
     </FormScreen>
   );
