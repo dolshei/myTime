@@ -64,6 +64,7 @@ export function AlertSettings({ me }: { me: Member }) {
               onValueChange={(on) => change({ alerts: { ...alerts, [kind]: on } })}
               trackColor={{ true: colors.ink, false: colors.control }}
               thumbColor={colors.paper}
+              style={styles.toggle}
             />
           </View>
         ))}
@@ -75,6 +76,8 @@ export function AlertSettings({ me }: { me: Member }) {
 const styles = StyleSheet.create({
   row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
   fill: { flex: 1 },
+  // iOS의 Switch는 기본으로 위쪽에 붙는다.
+  toggle: { alignSelf: 'center' },
   title: { fontSize: 15, lineHeight: 21, fontWeight: '500', color: colors.ink },
   detail: { fontSize: 13, lineHeight: 19, color: colors.sub },
 });
