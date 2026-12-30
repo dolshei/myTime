@@ -1,4 +1,4 @@
-# 로컬 개발용 데이터베이스. 비밀번호는 로컬에서만 쓴다.
+# 로컬 개발용 데이터베이스와 메일함. 비밀번호는 로컬에서만 쓴다.
 services:
   mysql:
     image: mysql:8.4
@@ -11,6 +11,13 @@ services:
       - "127.0.0.1:3306:3306"
     volumes:
       - mysql-data:/var/lib/mysql
+
+  # 서버가 보낸 메일을 http://localhost:8025에서 볼 수 있다. 실제로 발송하지 않는다.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
 volumes:
   mysql-data:
