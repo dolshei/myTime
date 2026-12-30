@@ -1,7 +1,6 @@
-import { use, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ScrollLock } from '@/components/scroll-lock';
 import { colors, radius } from '@/constants/theme';
 
 const ROW = 44;
@@ -13,7 +12,6 @@ type Props = { label: string; items: string[]; index: number; onChange: (index: 
 
 /** 위아래로 이어서 돌리거나 숫자를 눌러 고르는 다이얼. 가운데 줄이 고른 값이다. */
 export function Wheel({ label, items, index, onChange }: Props) {
-  const lockScroll = use(ScrollLock);
   const size = items.length;
   const middle = Math.floor(COPIES / 2) * size;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -34,13 +32,7 @@ export function Wheel({ label, items, index, onChange }: Props) {
     }
   }, [index, middle, size]);
 
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      lockScroll(false);
-    },
-    [lockScroll],
-  );
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   function settle() {
     const row = Math.min(size * COPIES - 1, Math.max(0, Math.round(offset.current / ROW)));
@@ -67,9 +59,8 @@ export function Wheel({ label, items, index, onChange }: Props) {
       accessibilityValue={{ text: items[index] }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={({ nativeEvent }) => step(nativeEvent.actionName === 'increment' ? 1 : -1)}
-      onTouchStart={() => lockScroll(true)}
-      onTouchEnd={() => lockScroll(false)}
-      onTouchCancel={() => lockScroll(false)}
+      // 다른 다이얼이 도는 동안 만지면 바깥 스크롤 화면이 터치를 가져가므로 알리지 않는다.
+      onTouchStart={(event) => event.stopPropagation()}
       style={styles.wheel}>
       <View style={styles.selected} />
       <ScrollView
@@ -81,7 +72,6 @@ export function Wheel({ label, items, index, onChange }: Props) {
         scrollEventThrottle={16}
         contentOffset={initial}
         onLayout={() => scroll.current?.scrollTo({ y: (middle + index) * ROW, animated: false })}
-        onScrollEndDrag={() => lockScroll(false)}
         onScroll={({ nativeEvent }) => {
           offset.current = nativeEvent.contentOffset.y;
           clearTimeout(timer.current);

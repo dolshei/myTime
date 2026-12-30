@@ -1,9 +1,8 @@
 import { SymbolView } from 'expo-symbols';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ScrollLock } from '@/components/scroll-lock';
 import { colors, spacing } from '@/constants/theme';
 
 type Props = {
@@ -17,7 +16,6 @@ type Props = {
 
 /** 이전 버튼과 아래쪽 고정 버튼이 있는 입력 화면. */
 export function FormScreen({ title, description, onBack, top, children, footer }: Props) {
-  const [locked, setLocked] = useState(false);
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -33,14 +31,14 @@ export function FormScreen({ title, description, onBack, top, children, footer }
           ) : null}
           {top}
         </View>
-        <ScrollView scrollEnabled={!locked} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <View style={styles.heading}>
             <Text accessibilityRole="header" style={styles.title}>
               {title}
             </Text>
             {description ? <Text style={styles.description}>{description}</Text> : null}
           </View>
-          <ScrollLock value={setLocked}>{children}</ScrollLock>
+          {children}
         </ScrollView>
         <View style={styles.footer}>{footer}</View>
       </KeyboardAvoidingView>
