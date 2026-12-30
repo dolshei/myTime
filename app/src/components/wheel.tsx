@@ -66,6 +66,7 @@ export function Wheel({ label, items, index, onChange }: Props) {
       <ScrollView
         ref={scroll}
         nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         snapToInterval={ROW}
         decelerationRate="fast"
