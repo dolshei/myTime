@@ -12,5 +12,7 @@ public interface LoginIdentityRepository extends JpaRepository<LoginIdentity, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<LoginIdentity> findByProviderAndSubject(Provider provider, String subject);
 
+    Optional<LoginIdentity> findByMemberIdAndProvider(Long memberId, Provider provider);
+
     List<LoginIdentity> findByMemberIdOrderById(Long memberId);
 }

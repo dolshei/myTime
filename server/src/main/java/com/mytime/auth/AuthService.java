@@ -15,7 +15,6 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -70,12 +69,12 @@ class AuthService {
         String email = normalize(rawEmail);
         String passwordHash = encode(password);
         String code = newCode();
-        String id = saveCode(Purpose.SIGNUP, email, code, passwordHash);
-        Optional<Member> existing = members.findByEmail(email);
+        String id = saveCode(Purpose.SIGNUP, email, code, passwordHash, null);
+        Optional<Long> existing = ownerOf(email);
         if (existing.isPresent()) {
             sendMail(email, "[MyTime] 이미 가입한 이메일이에요",
                     "이 이메일은 %s(으)로 이미 가입되어 있어요. 앱에서 같은 방법으로 로그인해 주세요.\n\n직접 요청하지 않았다면 이 메일을 무시해 주세요."
-                            .formatted(providerNames(existing.get().getId())));
+                            .formatted(providerNames(existing.get())));
         } else {
             sendCode(email, "가입 확인 번호", code);
         }
@@ -84,7 +83,7 @@ class AuthService {
 
     String confirmSignup(String id, String code) {
         EmailCode confirmed = confirm(id, Purpose.SIGNUP, code);
-        if (members.findByEmail(confirmed.getEmail()).isPresent()) {
+        if (ownerOf(confirmed.getEmail()).isPresent()) {
             throw invalidCode();
         }
         Instant now = clock.instant();
@@ -112,7 +111,7 @@ class AuthService {
     String requestPasswordReset(String rawEmail) {
         String email = normalize(rawEmail);
         String code = newCode();
-        String id = saveCode(Purpose.RESET, email, code, null);
+        String id = saveCode(Purpose.RESET, email, code, null, null);
         if (identities.findByProviderAndSubject(Provider.EMAIL, email).isPresent()) {
             sendCode(email, "비밀번호 재설정 번호", code);
         } else {
@@ -140,10 +139,10 @@ class AuthService {
             return sessions.issue(identity.get().getMemberId());
         }
         if (profile.email() != null) {
-            members.findByEmail(profile.email()).ifPresent(member -> {
+            ownerOf(profile.email()).ifPresent(memberId -> {
                 throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_EXISTS",
-                        "이미 %s(으)로 가입한 이메일이에요. 같은 방법으로 로그인해 주세요.".formatted(providerNames(member.getId())),
-                        Map.of("providers", memberService.providers(member.getId())));
+                        "이미 %s(으)로 가입한 이메일이에요. 같은 방법으로 로그인해 주세요.".formatted(providerNames(memberId)),
+                        Map.of("providers", memberService.providers(memberId)));
             });
         }
         if (!agreedToTerms) {
@@ -155,16 +154,109 @@ class AuthService {
         return sessions.issue(member.getId());
     }
 
+    /** 틀려도 로그인이 끊기지 않도록 401이 아닌 오류로 답한다. */
+    void verifyPassword(Long memberId, String token, String password) {
+        Instant now = clock.instant();
+        LoginIdentity identity = identities.findByMemberIdAndProvider(memberId, Provider.EMAIL)
+                .orElseThrow(AuthService::notVerified);
+        if (identity.isLocked(now)) {
+            throw notVerified();
+        }
+        if (!passwords.matches(password, identity.getPasswordHash())) {
+            identity.loginFailed(now);
+            throw notVerified();
+        }
+        identity.loginSucceeded();
+        sessions.markVerified(token);
+    }
+
+    void verifySocial(Long memberId, String token, Provider provider, SocialProfile profile) {
+        identities.findByProviderAndSubject(provider, profile.subject())
+                .filter(identity -> identity.getMemberId().equals(memberId))
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "NOT_VERIFIED",
+                        "이 MyTime 계정에 연결된 계정이 아니에요. 다른 계정으로 확인해 주세요."));
+        sessions.markVerified(token);
+    }
+
+    void linkSocial(Long memberId, String token, Provider provider, SocialProfile profile) {
+        Member member = startChange(memberId, token);
+        checkNotLinked(memberId, provider);
+        if (identities.findByProviderAndSubject(provider, profile.subject()).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT, "IDENTITY_IN_USE",
+                    "다른 MyTime 계정에서 쓰고 있는 %s 계정이에요.".formatted(nameOf(provider)));
+        }
+        identities.save(LoginIdentity.social(member.getId(), provider, profile.subject(), clock.instant()));
+    }
+
+    /** 다른 회원이 쓰는 이메일이어도 응답은 같고, 메일로만 알린다. */
+    String requestEmailLink(Long memberId, String token, String rawEmail, String password) {
+        startChange(memberId, token);
+        checkNotLinked(memberId, Provider.EMAIL);
+        String email = normalize(rawEmail);
+        String code = newCode();
+        String id = saveCode(Purpose.LINK, email, code, encode(password), memberId);
+        if (ownerOf(email).filter(owner -> !owner.equals(memberId)).isPresent()) {
+            sendMail(email, "[MyTime] 이미 다른 계정에서 쓰는 이메일이에요",
+                    "이 이메일은 다른 MyTime 계정에서 쓰고 있어 연결할 수 없어요.\n\n직접 요청하지 않았다면 이 메일을 무시해 주세요.");
+        } else {
+            sendCode(email, "이메일 연결 번호", code);
+        }
+        return id;
+    }
+
+    /** 메일을 기다리는 동안 시간이 지날 수 있으므로 본인 확인은 번호를 요청할 때만 한다. */
+    void confirmEmailLink(Long memberId, String id, String code) {
+        Member member = members.findForUpdate(memberId).orElseThrow();
+        EmailCode confirmed = confirm(id, Purpose.LINK, code);
+        if (!memberId.equals(confirmed.getMemberId())
+                || ownerOf(confirmed.getEmail()).filter(owner -> !owner.equals(memberId)).isPresent()) {
+            throw invalidCode();
+        }
+        checkNotLinked(memberId, Provider.EMAIL);
+        identities.save(LoginIdentity.email(memberId, confirmed.getEmail(), confirmed.getPasswordHash(), clock.instant()));
+        member.fillEmail(confirmed.getEmail());
+    }
+
+    void unlink(Long memberId, String token, Provider provider) {
+        startChange(memberId, token);
+        LoginIdentity identity = identities.findByMemberIdAndProvider(memberId, provider)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_LINKED", "연결되어 있지 않은 로그인 방법이에요."));
+        if (memberService.providers(memberId).size() == 1) {
+            throw new ApiException(HttpStatus.CONFLICT, "LAST_IDENTITY", "마지막 로그인 방법은 해제할 수 없어요. 다른 방법을 먼저 연결해 주세요.");
+        }
+        identities.delete(identity);
+    }
+
+    /** 최근에 본인을 확인했는지 보고, 한 회원의 변경을 차례로 처리하도록 잠근다. */
+    private Member startChange(Long memberId, String token) {
+        if (!sessions.isVerified(token)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "VERIFY_REQUIRED", "먼저 본인을 확인해 주세요.");
+        }
+        return members.findForUpdate(memberId).orElseThrow();
+    }
+
+    private void checkNotLinked(Long memberId, Provider provider) {
+        if (identities.findByMemberIdAndProvider(memberId, provider).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_LINKED", "이미 연결한 로그인 방법이에요.");
+        }
+    }
+
+    /** 연결한 로그인 이메일은 회원 정보의 이메일과 다를 수 있으므로 둘 다 찾는다. */
+    private Optional<Long> ownerOf(String email) {
+        return members.findByEmail(email).map(Member::getId)
+                .or(() -> identities.findByProviderAndSubject(Provider.EMAIL, email).map(LoginIdentity::getMemberId));
+    }
+
     void deleteOldCodes() {
         codes.deleteOlderThan(clock.instant().minus(Duration.ofDays(1)));
     }
 
-    private String saveCode(Purpose purpose, String email, String code, String passwordHash) {
+    private String saveCode(Purpose purpose, String email, String code, String passwordHash, Long memberId) {
         Instant now = clock.instant();
         if (codes.countByEmailAndCreatedAtAfter(email, now.minus(Duration.ofHours(1))) >= MAX_MAILS_PER_HOUR) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_MAILS", "메일을 너무 많이 요청했어요. 1시간 뒤에 다시 시도해 주세요.");
         }
-        return codes.save(new EmailCode(UUID.randomUUID().toString(), purpose, email, code, passwordHash, now)).getId();
+        return codes.save(new EmailCode(UUID.randomUUID().toString(), purpose, email, code, passwordHash, memberId, now)).getId();
     }
 
     private EmailCode confirm(String id, Purpose purpose, String code) {
@@ -201,12 +293,15 @@ class AuthService {
     }
 
     private String providerNames(Long memberId) {
-        List<Provider> providers = memberService.providers(memberId);
-        return providers.stream().map(provider -> switch (provider) {
+        return memberService.providers(memberId).stream().map(AuthService::nameOf).collect(Collectors.joining(", "));
+    }
+
+    private static String nameOf(Provider provider) {
+        return switch (provider) {
             case GOOGLE -> "Google";
             case APPLE -> "Apple";
             case EMAIL -> "이메일";
-        }).collect(Collectors.joining(", "));
+        };
     }
 
     private static String normalize(String email) {
@@ -215,6 +310,11 @@ class AuthService {
 
     private static ApiException invalidCode() {
         return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CODE", "번호가 맞지 않거나 시간이 지났어요. 번호를 다시 확인하거나 새로 받아 주세요.");
+    }
+
+    private static ApiException notVerified() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "NOT_VERIFIED",
+                "비밀번호가 맞지 않아요. 여러 번 틀리면 15분 동안 확인할 수 없어요.");
     }
 
     private static ApiException invalidCredentials() {

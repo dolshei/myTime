@@ -38,6 +38,13 @@ class AuthApiTest {
 
     private static final String EMAIL = "me@example.com";
     private static final String PASSWORD = "correct-horse";
+    private static final String ID_TOKEN = "{\"idToken\":\"token\"}";
+    private static final String EMAIL_BODY = "{\"email\":\"me@example.com\",\"password\":\"correct-horse\"}";
+
+    private static int tests;
+
+    /** 요청 횟수 제한을 다른 테스트와 나눠 쓰지 않도록 테스트마다 주소를 바꾼다. */
+    private final String address = "10.0.0." + ++tests;
 
     @Autowired
     MockMvc mvc;
@@ -194,6 +201,103 @@ class AuthApiTest {
         me(token).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void 로그인_방법을_연결하면_둘_다_같은_회원으로_로그인된다() throws Exception {
+        String token = join();
+        google("g-1", "other@example.com");
+        as(token, "/api/me/identities/google", ID_TOKEN).andExpect(status().isNoContent());
+        as(token, "/api/me/identities/google", ID_TOKEN).andExpect(jsonPath("$.code").value("ALREADY_LINKED"));
+        me(read(social(false), "$.token")).andExpect(jsonPath("$.email").value(EMAIL))
+                .andExpect(jsonPath("$.providers.length()").value(2));
+
+        unlink(token, "email").andExpect(status().isNoContent());
+        login(PASSWORD).andExpect(status().isUnauthorized());
+        unlink(token, "google").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LAST_IDENTITY"));
+        unlink(token, "email").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 다른_회원의_구글_계정은_연결할_수_없다() throws Exception {
+        google("g-1", "g@example.com");
+        social(true).andExpect(status().isOk());
+        as(join(), "/api/me/identities/google", ID_TOKEN).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDENTITY_IN_USE"));
+    }
+
+    @Test
+    void 본인을_확인한_지_오래되면_다시_확인해야_바꿀_수_있다() throws Exception {
+        String token = join();
+        google("g-1", "g@example.com");
+        String other = read(login(PASSWORD), "$.token");
+        jdbc.sql("UPDATE member_session SET verified_at = '2020-01-01'").update();
+        as(token, "/api/me/identities/google", ID_TOKEN).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("VERIFY_REQUIRED"));
+        as(token, "/api/me/identities/email", EMAIL_BODY).andExpect(status().isForbidden());
+        unlink(token, "email").andExpect(status().isForbidden());
+
+        as(token, "/api/me/identities/email/verify", "{\"password\":\"wrong-password\"}").andExpect(status().isBadRequest());
+        as(token, "/api/me/identities/google/verify", ID_TOKEN).andExpect(status().isBadRequest());
+        as(token, "/api/me/identities/google", ID_TOKEN).andExpect(status().isForbidden());
+        as(token, "/api/me/identities/email/verify", "{\"password\":\"correct-horse\"}").andExpect(status().isNoContent());
+        as(other, "/api/me/identities/google", ID_TOKEN).andExpect(status().isForbidden());
+        as(token, "/api/me/identities/google", ID_TOKEN).andExpect(status().isNoContent());
+
+        as(other, "/api/me/identities/google/verify", ID_TOKEN).andExpect(status().isNoContent());
+        unlink(other, "email").andExpect(status().isNoContent());
+    }
+
+    @Test
+    void 본인_확인도_비밀번호를_열_번_틀리면_잠긴다() throws Exception {
+        String token = join();
+        for (int i = 0; i < 10; i++) {
+            as(token, "/api/me/identities/email/verify", "{\"password\":\"wrong-password\"}");
+        }
+        as(token, "/api/me/identities/email/verify", "{\"password\":\"correct-horse\"}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 이메일을_연결하면_그_이메일로_로그인하고_새로_가입할_수는_없다() throws Exception {
+        google("g-1", null);
+        String token = read(social(true), "$.token");
+        String requestId = read(as(token, "/api/me/identities/email", EMAIL_BODY), "$.requestId");
+        String body = "{\"requestId\":\"%s\",\"code\":\"%s\"}".formatted(requestId, mailedCode());
+        send("/api/auth/signup/confirm", body).andExpect(status().isBadRequest());
+        as(token, "/api/me/identities/email/confirm", body).andExpect(status().isNoContent());
+        me(read(login(PASSWORD), "$.token")).andExpect(jsonPath("$.email").value(EMAIL))
+                .andExpect(jsonPath("$.providers.length()").value(2));
+
+        jdbc.sql("UPDATE member SET email = 'account@example.com'").update();
+        Mockito.clearInvocations(mailSender);
+        requestSignup(EMAIL);
+        assertThat(lastMail().getSubject()).contains("이미 가입한");
+        google("g-2", EMAIL);
+        social(true).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_EXISTS"));
+    }
+
+    @Test
+    void 다른_회원의_이메일이나_요청은_연결할_수_없다() throws Exception {
+        String owner = join();
+        google("g-1", "g@example.com");
+        String token = read(social(true), "$.token");
+        as(token, "/api/me/identities/email", EMAIL_BODY).andExpect(status().isOk());
+        assertThat(lastMail().getSubject()).contains("이미 다른 계정");
+        Mockito.clearInvocations(mailSender);
+
+        String requestId = read(as(token, "/api/me/identities/email",
+                "{\"email\":\"new@example.com\",\"password\":\"correct-horse\"}"), "$.requestId");
+        String body = "{\"requestId\":\"%s\",\"code\":\"%s\"}".formatted(requestId, mailedCode());
+        as(owner, "/api/me/identities/email/confirm", body).andExpect(status().isBadRequest());
+    }
+
+    private ResultActions as(String token, String path, String body) throws Exception {
+        return mvc.perform(post(path).remoteAddress(address).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions unlink(String token, String provider) throws Exception {
+        return mvc.perform(delete("/api/me/identities/" + provider).remoteAddress(address).header("Authorization", "Bearer " + token));
+    }
+
     private String join() throws Exception {
         String token = confirm(requestSignup(EMAIL), mailedCode());
         Mockito.clearInvocations(mailSender);
@@ -230,7 +334,7 @@ class AuthApiTest {
     }
 
     private ResultActions send(String path, String body) throws Exception {
-        return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post(path).remoteAddress(address).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private static String read(ResultActions result, String path) throws Exception {
