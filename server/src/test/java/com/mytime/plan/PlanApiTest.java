@@ -200,4 +200,39 @@ class PlanApiTest extends PlanTestSupport {
         send("PUT", "/api/fixed-schedules/" + moved + "/checks/2026-12-28", "{\"status\":\"NONE\"}").andExpect(status().isNoContent());
         send("GET", WEEK).andExpect(jsonPath("$.checks", hasSize(0)));
     }
+
+    @Test
+    void 캘린더_일정을_가져오고_겹치면_건너뛴다() throws Exception {
+        saveFixed("업무", "[2]", 360, 900);
+        String path = "/api/fixed-schedules/import";
+        send("POST", path, events(event("a", "회의", 600, 660), event("b", "저녁 약속", 960, 1080), event("c", "전화", 1070, 1090)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.skipped", hasSize(2)))
+                .andExpect(jsonPath("$.skipped[0]").value("회의")).andExpect(jsonPath("$.skipped[1]").value("전화"));
+        send("GET", WEEK).andExpect(jsonPath("$.fixed", hasSize(2))).andExpect(jsonPath("$.fixed[1].externalId").value("b"));
+
+        // 다시 가져오면 새로 만들지 않고 바뀐 시간으로 고친다.
+        send("POST", path, events(event("b", "저녁 약속", 1000, 1100))).andExpect(jsonPath("$.skipped", hasSize(0)));
+        String week = body(send("GET", WEEK).andExpect(jsonPath("$.fixed", hasSize(2)))
+                .andExpect(jsonPath("$.fixed[1].startMinute").value(1000)));
+
+        // 앱에서 직접 고쳐도 연결이 남아 중복으로 가져오지 않는다.
+        int id = JsonPath.read(week, "$.fixed[1].id");
+        send("POST", "/api/fixed-schedules", ("{\"title\":\"회식\",\"date\":\"2026-12-29\",\"startMinute\":1010,"
+                + "\"endMinute\":1100,\"replaceIds\":[%d]}").formatted(id)).andExpect(status().isNoContent());
+        send("GET", WEEK).andExpect(jsonPath("$.fixed[1].title").value("회식")).andExpect(jsonPath("$.fixed[1].externalId").value("b"));
+
+        token = join("other@example.com");
+        send("POST", path, events(event("b", "남의 일정", 960, 1080))).andExpect(jsonPath("$.skipped", hasSize(0)));
+        send("GET", WEEK).andExpect(jsonPath("$.fixed", hasSize(1))).andExpect(jsonPath("$.fixed[0].title").value("남의 일정"));
+        send("POST", path, "{\"events\":[]}").andExpect(status().isBadRequest());
+    }
+
+    private static String events(String... events) {
+        return "{\"events\":[" + String.join(",", events) + "]}";
+    }
+
+    private static String event(String id, String title, int start, int end) {
+        return "{\"externalId\":\"%s\",\"title\":\"%s\",\"date\":\"2026-12-29\",\"startMinute\":%d,\"endMinute\":%d}"
+                .formatted(id, title, start, end);
+    }
 }

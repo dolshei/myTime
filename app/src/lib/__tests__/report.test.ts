@@ -35,7 +35,7 @@ const todo = (id: number, categoryId: number | null, targetCount: number, doneCo
 const period: Period = {
   startDate: '2026-12-28',
   todos: [todo(1, 7, 3, 1), todo(2, 7, 1, 2), todo(3, null, 2, 0)],
-  fixed: [{ id: 1, title: '업무', dayOfWeek: 1, date: null, startMinute: 360, endMinute: 900, validFrom: null, validUntil: null }],
+  fixed: [{ id: 1, title: '업무', dayOfWeek: 1, date: null, startMinute: 360, endMinute: 900, validFrom: null, validUntil: null, externalId: null }],
   blocks: [
     block('2026-12-28', 900, 960, 'DONE'),
     block('2026-12-28', 960, 1020, 'MISSED'),

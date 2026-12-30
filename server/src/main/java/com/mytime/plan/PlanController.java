@@ -2,6 +2,7 @@ package com.mytime.plan;
 
 import com.mytime.auth.CurrentMember;
 import com.mytime.common.TimeRange;
+import com.mytime.plan.PlanService.CalendarEvent;
 import com.mytime.plan.PlanService.PeriodView;
 import com.mytime.plan.PlanService.TodoInput;
 import jakarta.validation.Valid;
@@ -9,7 +10,9 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -67,6 +70,20 @@ class PlanController {
         boolean isDayChosen() {
             return (date == null) != (daysOfWeek == null || daysOfWeek.isEmpty());
         }
+    }
+
+    record EventRequest(
+            @NotBlank @Size(max = 1040) @Pattern(regexp = "\\p{ASCII}+") String externalId,
+            @NotBlank(message = TITLE) @Size(max = 100, message = TITLE_LENGTH) String title,
+            @NotNull(message = DATE) LocalDate date,
+            int startMinute,
+            int endMinute) {
+    }
+
+    record ImportRequest(@NotEmpty @Size(max = 200) List<@NotNull @Valid EventRequest> events) {
+    }
+
+    record Imported(List<String> skipped) {
     }
 
     record PlaceRequest(@NotNull Long todoId, @NotNull(message = DATE) LocalDate date, int startMinute, int endMinute) {
@@ -132,6 +149,14 @@ class PlanController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removeFixed(@CurrentMember Long memberId, @RequestParam List<Long> ids) {
         plans.removeFixed(memberId, ids);
+    }
+
+    @PostMapping("/fixed-schedules/import")
+    Imported importEvents(@CurrentMember Long memberId, @Valid @RequestBody ImportRequest request) {
+        return new Imported(plans.importEvents(memberId, request.events().stream()
+                .map(event -> new CalendarEvent(event.externalId(), event.title(), event.date(),
+                        new TimeRange(event.startMinute(), event.endMinute())))
+                .toList()));
     }
 
     @PutMapping("/fixed-schedules/{id}/checks/{date}")

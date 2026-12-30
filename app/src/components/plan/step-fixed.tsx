@@ -18,6 +18,11 @@ export function StepFixed({ week }: StepProps) {
       <GroupList title="매주 반복" groups={groups.filter((group) => !group.date)} onPress={open} />
       <GroupList title="이번 한 번만" groups={groups.filter((group) => group.date)} onPress={open} />
       <Button kind="secondary" label="+ 고정 시간 추가" onPress={() => open()} />
+      <Button
+        kind="secondary"
+        label="Google 캘린더에서 가져오기"
+        onPress={() => router.push({ pathname: '/calendar', params: { week: week.startDate } })}
+      />
     </>
   );
 }

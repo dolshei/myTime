@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/lib/auth';
 
@@ -10,6 +11,14 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
+  // 앱으로 돌아오면 다른 기기에서 바꾼 계획을 다시 불러온다. 웹은 라이브러리가 스스로 한다.
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return;
+    }
+    const subscription = AppState.addEventListener('change', (state) => focusManager.setFocused(state === 'active'));
+    return () => subscription.remove();
+  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -40,6 +49,7 @@ function Screens() {
         <Stack.Screen name="plan/[step]" />
         <Stack.Screen name="todo" options={{ presentation: 'modal' }} />
         <Stack.Screen name="fixed" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="calendar" options={{ presentation: 'modal' }} />
         <Stack.Screen name="record" options={{ presentation: 'modal' }} />
         <Stack.Screen name="block" options={{ presentation: 'modal' }} />
       </Stack.Protected>

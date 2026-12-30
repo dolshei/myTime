@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { api, setApiToken, setOnExpired } from '@/lib/api';
-import { tokenStore } from '@/lib/token-store';
+import { disconnectCalendar } from '@/lib/google-account';
+import { scheduleAlerts } from '@/lib/notifications';
+import { deviceStore, tokenStore } from '@/lib/token-store';
 
 type Auth = {
   status: 'loading' | 'signedOut' | 'signedIn';
@@ -25,12 +27,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Auth['status']>('loading');
 
-  /** 다음 사람이 로그인했을 때 이전 회원의 데이터가 보이지 않도록 캐시도 비운다. */
+  /** 다음 사람이 로그인했을 때 이전 회원의 데이터가 보이지 않도록 캐시, 알림, 캘린더 연결도 지운다. */
   const forget = useCallback(async () => {
     setApiToken(null);
     setStatus('signedOut');
     queryClient.clear();
     await tokenStore.clear();
+    await Promise.allSettled([deviceStore.clear(), scheduleAlerts([]), disconnectCalendar()]);
   }, [queryClient]);
 
   useEffect(() => {
