@@ -11,11 +11,11 @@ import { StepPlace } from '@/components/plan/step-place';
 import type { StepProps } from '@/components/plan/step-props';
 import { StepTodos } from '@/components/plan/step-todos';
 import { colors } from '@/constants/theme';
+import { useAlertPermission } from '@/lib/alert-permission';
 import { goBack } from '@/lib/navigation';
-import { alertPermission, askAlertPermission } from '@/lib/notifications';
 import { minutesFor, remaining, type Week } from '@/lib/plan';
 import { plannerDateOf } from '@/lib/planner-day';
-import { useMe, usePlan, useRefreshPlan } from '@/lib/queries';
+import { useMe, usePlan } from '@/lib/queries';
 import { formatDuration, weekStartOf } from '@/lib/week';
 
 type Step = {
@@ -65,10 +65,10 @@ const steps: Step[] = [
 export default function PlanScreen() {
   const params = useLocalSearchParams<{ step: string; week?: string }>();
   const me = useMe();
-  const refreshPlan = useRefreshPlan();
   const today = plannerDateOf(new Date());
   const start = params.week ?? (me.data && weekStartOf(today, me.data.weekStartDay));
   const { data, error, retry } = usePlan(start);
+  const { permission, ask } = useAlertPermission();
   const number = Math.min(steps.length, Math.max(1, Number(params.step) || 1));
   const { title, description, next, Body, status } = steps[number - 1];
 
@@ -80,8 +80,8 @@ export default function PlanScreen() {
   /** 알릴 계획이 생긴 이때 처음 한 번 알림을 허용할지 묻는다. */
   const finish = async () => {
     router.dismissTo({ pathname: '/week', params: { week: start } });
-    if ((await alertPermission()) === 'undetermined' && (await askAlertPermission()) === 'granted') {
-      await refreshPlan();
+    if (permission === 'undetermined') {
+      await ask();
     }
   };
   return (
