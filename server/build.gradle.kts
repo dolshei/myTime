@@ -36,6 +36,15 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// 배포 이미지에 넣을 실행 파일 하나만 만든다.
+tasks.jar {
+    enabled = false
+}
+
+tasks.bootJar {
+    archiveFileName = "mytime-server.jar"
+}
+
 tasks.test {
     useJUnitPlatform()
 }

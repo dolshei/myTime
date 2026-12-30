@@ -6,6 +6,7 @@
 | --- | --- |
 | `app` | React Native(Expo) 앱 |
 | `server` | Spring Boot API |
+| `deploy` | 서버 배포 구성과 [안내](deploy/README.md) |
 
 ## 로컬에서 실행하기
 
