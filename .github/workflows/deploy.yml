@@ -1,0 +1,46 @@
+name: Deploy
+
+# Actions 화면에서 직접 실행한다. 처음 준비는 deploy/README.md를 본다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+
+jobs:
+  server:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      - run: ./gradlew build
+        working-directory: server
+      - name: Build image
+        run: |
+          TAG="$(date -u +%Y%m%d%H%M)-${GITHUB_SHA:0:12}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          docker build --pull -t "mytime-server:$TAG" server
+      - name: Deploy
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          remote() { ssh -i ~/.ssh/deploy -o BatchMode=yes "$SSH_USER@$HOST" "$@"; }
+          docker save "mytime-server:$TAG" | gzip | remote 'docker load'
+          tar -C deploy -c compose.yml caddy backup.sh restore.sh deploy.sh | remote 'tar -C /opt/mytime -x'
+          remote "/opt/mytime/deploy.sh $TAG"
