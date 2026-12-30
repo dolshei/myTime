@@ -1,17 +1,23 @@
-import { useEffect, useRef, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius } from '@/constants/theme';
 
 const ROW = 44;
 const SETTLE_MS = 120;
+/** 끝없이 도는 것처럼 보이도록 목록을 되풀이하고, 멈출 때마다 가운데 목록으로 옮긴다. */
+const COPIES = 7;
 
 type Props = { label: string; items: string[]; index: number; onChange: (index: number) => void };
 
-/** 위아래로 돌리거나 숫자를 눌러 고르는 다이얼. 가운데 줄이 고른 값이다. */
+/** 위아래로 이어서 돌리거나 숫자를 눌러 고르는 다이얼. 가운데 줄이 고른 값이다. */
 export function Wheel({ label, items, index, onChange }: Props) {
+  const size = items.length;
+  const middle = Math.floor(COPIES / 2) * size;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const offset = useRef(index * ROW);
+  // 값이 바뀔 때마다 스크롤이 다시 맞춰지지 않도록 처음 위치를 고정한다.
+  const [initial] = useState({ x: 0, y: (middle + index) * ROW });
+  const offset = useRef(initial.y);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // 두 다이얼을 연달아 돌려도 멈춘 시점의 최신 값으로 반영한다.
   const latest = useRef({ index, onChange });
@@ -21,17 +27,20 @@ export function Wheel({ label, items, index, onChange }: Props) {
   });
 
   useEffect(() => {
-    if (Math.round(offset.current / ROW) !== index) {
-      scroll.current?.scrollTo({ y: index * ROW, animated: false });
+    if (Math.round(offset.current / ROW) % size !== index) {
+      scroll.current?.scrollTo({ y: (middle + index) * ROW, animated: false });
     }
-  }, [index]);
+  }, [index, middle, size]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function settle() {
-    const next = Math.min(items.length - 1, Math.max(0, Math.round(offset.current / ROW)));
-    if (Math.abs(offset.current - next * ROW) > 1) {
-      scroll.current?.scrollTo({ y: next * ROW, animated: true });
+    const row = Math.min(size * COPIES - 1, Math.max(0, Math.round(offset.current / ROW)));
+    const next = row % size;
+    if (Math.abs(offset.current - row * ROW) > 1) {
+      scroll.current?.scrollTo({ y: row * ROW, animated: true });
+    } else if (row !== middle + next) {
+      scroll.current?.scrollTo({ y: (middle + next) * ROW, animated: false });
     }
     if (next !== latest.current.index) {
       latest.current.onChange(next);
@@ -39,10 +48,7 @@ export function Wheel({ label, items, index, onChange }: Props) {
   }
 
   function step(by: number) {
-    const next = index + by;
-    if (next >= 0 && next < items.length) {
-      onChange(next);
-    }
+    onChange((index + by + size) % size);
   }
 
   return (
@@ -62,17 +68,17 @@ export function Wheel({ label, items, index, onChange }: Props) {
         snapToInterval={ROW}
         decelerationRate="fast"
         scrollEventThrottle={16}
-        contentOffset={{ x: 0, y: index * ROW }}
-        onLayout={() => scroll.current?.scrollTo({ y: index * ROW, animated: false })}
+        contentOffset={initial}
+        onLayout={() => scroll.current?.scrollTo({ y: (middle + index) * ROW, animated: false })}
         onScroll={({ nativeEvent }) => {
           offset.current = nativeEvent.contentOffset.y;
           clearTimeout(timer.current);
           timer.current = setTimeout(settle, SETTLE_MS);
         }}
         contentContainerStyle={styles.content}>
-        {items.map((item, i) => (
-          <Pressable key={item} onPress={() => onChange(i)} style={styles.row}>
-            <Text style={[styles.text, i === index && styles.selectedText]}>{item}</Text>
+        {Array.from({ length: size * COPIES }, (_, row) => (
+          <Pressable key={row} onPress={() => onChange(row % size)} style={styles.row}>
+            <Text style={[styles.text, row % size === index && styles.selectedText]}>{items[row % size]}</Text>
           </Pressable>
         ))}
       </ScrollView>

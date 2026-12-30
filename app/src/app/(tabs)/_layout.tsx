@@ -38,6 +38,8 @@ export default function TabLayout() {
             name={name}
             options={{
               title,
+              // 정하지 않으면 화면 읽기 기능이 아이콘 이름까지 읽는다.
+              tabBarAccessibilityLabel: title,
               tabBarIcon: ({ color }) => <SymbolView name={icon} tintColor={color} size={20} />,
               tabBarLabel: ({ focused, color }) => (
                 <Text style={[styles.label, { color }, focused && styles.focused]}>{title}</Text>

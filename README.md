@@ -36,6 +36,16 @@ npm start                      # i: iOS 시뮬레이터, a: Android 에뮬레이
 
 값이 없는 로그인 방식은 서버가 막습니다.
 
+iOS 개발 빌드에는 Xcode와 CocoaPods가 필요합니다. Apple 로그인 권한 때문에 `npx expo run:ios`는 시뮬레이터에서도 Apple 개발자 인증서를 요구합니다. 인증서가 없으면 서명 없이 빌드해 켜 둔 시뮬레이터에 설치합니다.
+
+```bash
+cd app
+npx expo run:ios --device generic --output dist
+xcrun simctl install booted dist/*.app
+npm start                      # 다른 터미널에서 아래 명령으로 앱을 엽니다
+xcrun simctl launch booted com.dolshei.mytime
+```
+
 ## Google 캘린더와 알림
 
 캘린더는 앱이 직접 읽고, 사용자가 고른 일정만 서버에 저장합니다. 앱의 Google 설정에 더해 Google Cloud 프로젝트에서 다음을 준비합니다.
