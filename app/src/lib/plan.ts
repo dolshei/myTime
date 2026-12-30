@@ -21,6 +21,8 @@ export type Fixed = {
   /** 반복 일정을 고치면 지난주까지의 일정은 validUntil로 끝나고 새 일정이 validFrom부터 시작한다. */
   validFrom: string | null;
   validUntil: string | null;
+  /** Google 캘린더에서 가져온 일정의 식별자. */
+  externalId: string | null;
 };
 export type Status = 'NONE' | 'DONE' | 'PARTIAL' | 'MISSED';
 export type Block = {

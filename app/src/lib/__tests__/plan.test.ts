@@ -22,6 +22,7 @@ const fixed = (id: number, title: string, day: number | null, start: number, end
   endMinute: end,
   validFrom: null,
   validUntil: null,
+  externalId: null,
 });
 const todo = (id: number, over: Partial<Todo> = {}): Todo => ({
   id,

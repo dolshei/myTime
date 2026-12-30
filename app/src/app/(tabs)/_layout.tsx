@@ -2,6 +2,7 @@ import { Redirect, Tabs } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { StyleSheet, Text } from 'react-native';
 
+import { AlertSync } from '@/components/alert-sync';
 import { LoadState } from '@/components/load-state';
 import { colors } from '@/constants/theme';
 import { useMe } from '@/lib/queries';
@@ -22,27 +23,30 @@ export default function TabLayout() {
     return <Redirect href="/setup" />;
   }
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.ink,
-        tabBarInactiveTintColor: colors.sub,
-        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line },
-      }}>
-      {tabs.map(({ name, title, icon }) => (
-        <Tabs.Screen
-          key={name}
-          name={name}
-          options={{
-            title,
-            tabBarIcon: ({ color }) => <SymbolView name={icon} tintColor={color} size={20} />,
-            tabBarLabel: ({ focused, color }) => (
-              <Text style={[styles.label, { color }, focused && styles.focused]}>{title}</Text>
-            ),
-          }}
-        />
-      ))}
-    </Tabs>
+    <>
+      <AlertSync me={me.data} />
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: colors.ink,
+          tabBarInactiveTintColor: colors.sub,
+          tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line },
+        }}>
+        {tabs.map(({ name, title, icon }) => (
+          <Tabs.Screen
+            key={name}
+            name={name}
+            options={{
+              title,
+              tabBarIcon: ({ color }) => <SymbolView name={icon} tintColor={color} size={20} />,
+              tabBarLabel: ({ focused, color }) => (
+                <Text style={[styles.label, { color }, focused && styles.focused]}>{title}</Text>
+              ),
+            }}
+          />
+        ))}
+      </Tabs>
+    </>
   );
 }
 

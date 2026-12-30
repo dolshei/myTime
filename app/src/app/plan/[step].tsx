@@ -12,9 +12,10 @@ import type { StepProps } from '@/components/plan/step-props';
 import { StepTodos } from '@/components/plan/step-todos';
 import { colors } from '@/constants/theme';
 import { goBack } from '@/lib/navigation';
+import { alertPermission, askAlertPermission } from '@/lib/notifications';
 import { minutesFor, remaining, type Week } from '@/lib/plan';
 import { plannerDateOf } from '@/lib/planner-day';
-import { useMe, usePlan } from '@/lib/queries';
+import { useMe, usePlan, useRefreshPlan } from '@/lib/queries';
 import { formatDuration, weekStartOf } from '@/lib/week';
 
 type Step = {
@@ -64,6 +65,7 @@ const steps: Step[] = [
 export default function PlanScreen() {
   const params = useLocalSearchParams<{ step: string; week?: string }>();
   const me = useMe();
+  const refreshPlan = useRefreshPlan();
   const today = plannerDateOf(new Date());
   const start = params.week ?? (me.data && weekStartOf(today, me.data.weekStartDay));
   const { data, error, retry } = usePlan(start);
@@ -74,6 +76,14 @@ export default function PlanScreen() {
     return <LoadState error={error} retry={retry} />;
   }
   const message = status?.(data.week);
+
+  /** 알릴 계획이 생긴 이때 처음 한 번 알림을 허용할지 묻는다. */
+  const finish = async () => {
+    router.dismissTo({ pathname: '/week', params: { week: start } });
+    if ((await alertPermission()) === 'undetermined' && (await askAlertPermission()) === 'granted') {
+      await refreshPlan();
+    }
+  };
   return (
     <FormScreen
       title={title}
@@ -95,7 +105,7 @@ export default function PlanScreen() {
               if (number < steps.length) {
                 router.push({ pathname: '/plan/[step]', params: { step: number + 1, week: start } });
               } else {
-                router.dismissTo({ pathname: '/week', params: { week: start } });
+                void finish();
               }
             }}
           />

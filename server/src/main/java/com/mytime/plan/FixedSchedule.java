@@ -37,6 +37,8 @@ class FixedSchedule {
 
     private LocalDate validUntil;
 
+    private String externalEventId;
+
     protected FixedSchedule() {
     }
 
@@ -57,6 +59,18 @@ class FixedSchedule {
 
     static FixedSchedule once(Long memberId, String title, LocalDate date, TimeRange time) {
         return new FixedSchedule(memberId, title, null, date, time);
+    }
+
+    void linkTo(String externalEventId) {
+        this.externalEventId = externalEventId;
+    }
+
+    /** 캘린더에서 바뀐 내용을 다시 가져온다. */
+    void update(String title, LocalDate date, TimeRange time) {
+        this.title = title;
+        this.scheduleDate = date;
+        this.startMinute = time.startMinute();
+        this.endMinute = time.endMinute();
     }
 
     boolean isOn(LocalDate date) {
@@ -122,6 +136,10 @@ class FixedSchedule {
 
     LocalDate getScheduleDate() {
         return scheduleDate;
+    }
+
+    String getExternalEventId() {
+        return externalEventId;
     }
 
     LocalDate getValidFrom() {

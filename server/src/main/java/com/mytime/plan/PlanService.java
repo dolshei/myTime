@@ -8,8 +8,10 @@ import com.mytime.member.MemberRepository;
 import com.mytime.member.MemberService.WeekStartChanged;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -26,7 +28,10 @@ class PlanService {
     }
 
     record FixedView(Long id, String title, Integer dayOfWeek, LocalDate date, int startMinute, int endMinute,
-            LocalDate validFrom, LocalDate validUntil) {
+            LocalDate validFrom, LocalDate validUntil, String externalId) {
+    }
+
+    record CalendarEvent(String externalId, String title, LocalDate date, TimeRange time) {
     }
 
     record BlockView(Long id, Long todoId, String title, LocalDate date, int startMinute, int endMinute,
@@ -163,6 +168,13 @@ class PlanService {
                     .filter(block -> fixed.isOn(block.getPlannerDate()) && block.time().overlaps(time)).findFirst()
                     .ifPresent(block -> rejectConflict(block.getTitle()));
         }
+        // 가져온 일정을 고쳐도 캘린더와의 연결은 이어받는다.
+        String externalId = date == null || replaced.size() != 1 ? null : replaced.getFirst().getExternalEventId();
+        if (externalId != null) {
+            replaced.getFirst().linkTo(null);
+            fixedSchedules.flush();
+            created.getFirst().linkTo(externalId);
+        }
         fixedSchedules.saveAll(created);
         for (FixedSchedule old : replaced) {
             created.stream().filter(old::isSameDayAs).findFirst().ifPresent(next ->
@@ -171,6 +183,32 @@ class PlanService {
         }
         checks.flush();
         replaced.forEach(old -> retire(old, thisWeek));
+    }
+
+    /** 캘린더 일정을 고정 일정으로 더하거나 고친다. 다른 일정과 겹치면 건너뛰고 그 이름을 돌려준다. */
+    public List<String> importEvents(Long memberId, List<CalendarEvent> events) {
+        lock(memberId);
+        List<FixedSchedule> existing = new ArrayList<>(fixedSchedules.findByMemberIdOrderByStartMinuteAscIdAsc(memberId));
+        List<String> skipped = new ArrayList<>();
+        for (CalendarEvent event : events) {
+            String title = event.title().strip();
+            FixedSchedule next = FixedSchedule.once(memberId, title, event.date(), event.time());
+            Optional<FixedSchedule> saved = fixedSchedules.findByMemberIdAndExternalEventId(memberId, event.externalId());
+            boolean conflict = existing.stream()
+                    .anyMatch(other -> !saved.filter(other::equals).isPresent() && next.conflictsWith(other))
+                    || blocks.findByMemberIdAndPlannerDateBetweenOrderByPlannerDateAscStartMinuteAsc(
+                            memberId, event.date(), event.date()).stream()
+                    .anyMatch(block -> block.time().overlaps(event.time()));
+            if (conflict) {
+                skipped.add(title);
+            } else if (saved.isPresent()) {
+                saved.get().update(title, event.date(), event.time());
+            } else {
+                next.linkTo(event.externalId());
+                existing.add(fixedSchedules.save(next));
+            }
+        }
+        return skipped;
     }
 
     public void removeFixed(Long memberId, List<Long> ids) {
@@ -303,7 +341,8 @@ class PlanService {
 
     private static FixedView view(FixedSchedule fixed) {
         return new FixedView(fixed.getId(), fixed.getTitle(), fixed.getDayOfWeek(), fixed.getScheduleDate(),
-                fixed.time().startMinute(), fixed.time().endMinute(), fixed.getValidFrom(), fixed.getValidUntil());
+                fixed.time().startMinute(), fixed.time().endMinute(), fixed.getValidFrom(), fixed.getValidUntil(),
+                fixed.getExternalEventId());
     }
 
     private static RecordView view(DoRecord item) {

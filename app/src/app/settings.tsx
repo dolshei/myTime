@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { AlertSettings } from '@/components/alert-settings';
 import { Button } from '@/components/button';
 import { ErrorText } from '@/components/error-text';
 import { FormScreen } from '@/components/form-screen';
@@ -53,6 +54,8 @@ export default function SettingsScreen() {
           <Row label="로그인 방식" value={me.data.providers.map((provider) => providerNames[provider]).join(', ')} />
         </View>
       ) : null}
+      {me.data ? <AlertSettings me={me.data} /> : null}
+      <Button kind="secondary" label="Google 캘린더 일정 가져오기" onPress={() => router.push('/calendar')} />
       <Button kind="secondary" label="수면 시간, 시작 요일, 영역 바꾸기" onPress={() => router.push('/setup')} />
       <ErrorText message={me.error ? errorMessage(me.error) : null} />
     </FormScreen>
