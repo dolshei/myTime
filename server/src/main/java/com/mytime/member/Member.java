@@ -70,7 +70,11 @@ public class Member {
 
     /** 회원의 시간대로 본 오늘의 플래너 날짜. */
     public LocalDate today(Instant now) {
-        return PlannerDay.dateOf(LocalDateTime.ofInstant(now, ZoneId.of(timeZone)));
+        return PlannerDay.dateOf(now(now));
+    }
+
+    public LocalDateTime now(Instant now) {
+        return LocalDateTime.ofInstant(now, ZoneId.of(timeZone));
     }
 
     public LocalDate weekStart(LocalDate date) {

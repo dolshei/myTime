@@ -40,6 +40,7 @@ function Screens() {
         <Stack.Screen name="plan/[step]" />
         <Stack.Screen name="todo" options={{ presentation: 'modal' }} />
         <Stack.Screen name="fixed" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="record" options={{ presentation: 'modal' }} />
         <Stack.Screen name="block" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>

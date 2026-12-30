@@ -27,6 +27,23 @@ export function weekDates(start: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
+/** 달은 YYYY-MM 문자열로 다룬다. */
+export const monthOf = (date: string) => date.slice(0, 7);
+
+export function addMonths(month: string, count: number): string {
+  const next = parse(`${month}-01`);
+  next.setUTCMonth(next.getUTCMonth() + count);
+  return next.toISOString().slice(0, 7);
+}
+
+export function monthDates(month: string): string[] {
+  const dates: string[] = [];
+  for (let date = `${month}-01`; monthOf(date) === month; date = addDays(date, 1)) {
+    dates.push(date);
+  }
+  return dates;
+}
+
 export const dayOfMonth = (date: string) => Number(date.slice(8));
 
 export function formatWeek(start: string): string {

@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { categoryColor } from '@/components/category-choices';
+import { recordColor, todoColor } from '@/components/category-choices';
 import { colors } from '@/constants/theme';
 import type { Category } from '@/lib/api';
 import { visibleRange, type DayPlan, type Sleep, type Todo } from '@/lib/plan';
@@ -13,11 +13,11 @@ type Props = {
   todos: Todo[];
   categories: Category[];
   today: string;
-  /** free는 가용 시간의 길이를, plan은 배치한 일의 이름을 보여준다. */
-  mode: 'free' | 'plan';
+  /** free는 가용 시간의 길이, plan은 배치한 일의 이름, compare는 PLAN(왼쪽)과 DO(오른쪽)의 색을 보여준다. */
+  mode: 'free' | 'plan' | 'compare';
 };
 
-const HOUR_HEIGHT = { free: 24, plan: 34 };
+const HOUR_HEIGHT = { free: 24, plan: 34, compare: 20 };
 const LABEL_EVERY = 3 * 60;
 
 export function WeekGrid({ days, sleep, todos, categories, today, mode }: Props) {
@@ -28,7 +28,6 @@ export function WeekGrid({ days, sleep, todos, categories, today, mode }: Props)
   for (let minute = Math.ceil(visible.start / LABEL_EVERY) * LABEL_EVERY; minute <= visible.end; minute += LABEL_EVERY) {
     hours.push(minute);
   }
-  const colorOf = (todoId: number) => categoryColor(categories, todos.find((todo) => todo.id === todoId)?.categoryId ?? null);
 
   return (
     <View>
@@ -51,7 +50,7 @@ export function WeekGrid({ days, sleep, todos, categories, today, mode }: Props)
         </View>
         {days.map((day) => (
           <View key={day.date} style={styles.column}>
-            {(mode === 'free' ? day.available : day.free).map(({ start, end }) => (
+            {(mode === 'free' ? day.available : mode === 'plan' ? day.free : []).map(({ start, end }) => (
               <View key={start} style={[styles.block, mode === 'free' ? styles.free : styles.empty, place(start, end)]}>
                 {mode === 'free' && end - start >= 60 ? (
                   <Text numberOfLines={2} style={styles.freeText}>
@@ -61,15 +60,33 @@ export function WeekGrid({ days, sleep, todos, categories, today, mode }: Props)
               </View>
             ))}
             {day.fixed.map((item) => (
-              <Item key={`f${item.id}`} title={item.title} color={colors.fixed} box={place(item.startMinute, item.endMinute)} />
+              <Item
+                key={`f${item.id}`}
+                title={item.title}
+                color={colors.fixed}
+                half={mode === 'compare' ? 'left' : undefined}
+                box={place(item.startMinute, item.endMinute)}
+              />
             ))}
-            {mode === 'plan'
+            {mode !== 'free'
               ? day.blocks.map((block) => (
                   <Item
                     key={block.id}
                     title={block.title}
-                    color={colorOf(block.todoId)}
+                    color={todoColor(categories, todos, block.todoId)}
+                    half={mode === 'compare' ? 'left' : undefined}
                     box={place(block.startMinute, block.endMinute)}
+                  />
+                ))
+              : null}
+            {mode === 'compare'
+              ? day.records.map((record) => (
+                  <Item
+                    key={`r${record.id}`}
+                    title={record.title}
+                    color={recordColor(categories, record)}
+                    half="right"
+                    box={place(record.startMinute, record.endMinute)}
                   />
                 ))
               : null}
@@ -80,10 +97,15 @@ export function WeekGrid({ days, sleep, todos, categories, today, mode }: Props)
   );
 }
 
-function Item({ title, color, box }: { title: string; color: string; box: { top: number; height: number } }) {
+type ItemProps = { title: string; color: string; box: { top: number; height: number }; half?: 'left' | 'right' };
+
+function Item({ title, color, box, half }: ItemProps) {
   return (
-    <View accessible accessibilityLabel={title} style={[styles.block, { backgroundColor: color }, box]}>
-      {box.height >= 14 ? (
+    <View
+      accessible
+      accessibilityLabel={half ? `${half === 'left' ? 'PLAN' : 'DO'} ${title}` : title}
+      style={[styles.block, half && styles[half], { backgroundColor: color }, box]}>
+      {!half && box.height >= 14 ? (
         <Text numberOfLines={Math.max(1, Math.floor(box.height / 13))} style={styles.itemText}>
           {title}
         </Text>
@@ -102,6 +124,8 @@ const styles = StyleSheet.create({
   hour: { position: 'absolute', right: 4, fontSize: 11, lineHeight: 14, color: colors.sub },
   column: { flex: 1, backgroundColor: colors.ground },
   block: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
+  left: { right: '52%' },
+  right: { left: '52%' },
   free: { backgroundColor: colors.free, alignItems: 'center', justifyContent: 'center' },
   empty: { backgroundColor: '#FFF1EC' },
   freeText: { fontSize: 11, fontWeight: '700', color: colors.freeText, textAlign: 'center' },

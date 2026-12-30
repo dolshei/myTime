@@ -1,4 +1,4 @@
-import { groupFixed, planDay, unplacedTodos, visibleRange, type Fixed, type Todo, type Week } from '@/lib/plan';
+import { groupFixed, nextStatus, planDay, suggestRecordTime, unplacedTodos, visibleRange, type Fixed, type Todo, type Week } from '@/lib/plan';
 import {
   addDays,
   dayOfWeek,
@@ -20,6 +20,8 @@ const fixed = (id: number, title: string, day: number | null, start: number, end
   date,
   startMinute: start,
   endMinute: end,
+  validFrom: null,
+  validUntil: null,
 });
 const todo = (id: number, over: Partial<Todo> = {}): Todo => ({
   id,
@@ -32,7 +34,7 @@ const todo = (id: number, over: Partial<Todo> = {}): Todo => ({
   doneCount: 0,
   ...over,
 });
-const week = (over: Partial<Week> = {}): Week => ({ startDate: '2026-12-28', todos: [], fixed: [], blocks: [], ...over });
+const week = (over: Partial<Week> = {}): Week => ({ startDate: '2026-12-28', todos: [], fixed: [], blocks: [], checks: [], records: [], reflections: [], ...over });
 
 describe('한 주의 날짜', () => {
   it('해를 넘겨도 이어진다', () => {
@@ -113,5 +115,39 @@ describe('목록 정리', () => {
   it('남은 할 일을 중요한 순서로 보여준다', () => {
     const todos = [todo(1), todo(2, { important: true }), todo(3, { placedCount: 1 }), todo(4, { important: true })];
     expect(unplacedTodos(todos).map(({ id }) => id)).toEqual([2, 4, 1]);
+  });
+});
+
+describe('기록', () => {
+  it('고친 반복 일정은 정해진 기간에만 보인다', () => {
+    const plan = week({
+      fixed: [
+        { ...fixed(1, '업무', 1, 360, 900), validUntil: '2026-12-27' },
+        { ...fixed(2, '근무', 1, 420, 900), validFrom: '2026-12-28' },
+      ],
+    });
+    expect(planDay(plan, midnightToSeven, '2026-12-21').fixed.map(({ id }) => id)).toEqual([1]);
+    expect(planDay(plan, midnightToSeven, '2026-12-28').fixed.map(({ id }) => id)).toEqual([2]);
+  });
+
+  it('완료 표시는 네 번 누르면 처음으로 돌아온다', () => {
+    expect(['NONE', 'DONE', 'PARTIAL', 'MISSED'].map((s) => nextStatus(s as 'NONE'))).toEqual(['DONE', 'PARTIAL', 'MISSED', 'NONE']);
+  });
+
+  it('새 기록은 마지막 기록 다음부터 지금을 넘지 않게 맞춘다', () => {
+    const on = (end?: number) =>
+      planDay(
+        week({
+          records: end
+            ? [{ id: 1, title: '업무', kind: 'FIXED', categoryId: null, date: '2026-12-29', startMinute: 360, endMinute: end }]
+            : [],
+        }),
+        midnightToSeven,
+        '2026-12-29',
+      );
+    expect(suggestRecordTime(on(), midnightToSeven, 600)).toEqual({ start: 240, end: 300 });
+    expect(suggestRecordTime(on(900), midnightToSeven, 935)).toEqual({ start: 900, end: 930 });
+    expect(suggestRecordTime(on(900), midnightToSeven, 700)).toEqual({ start: 900, end: 910 });
+    expect(suggestRecordTime(on(1440), midnightToSeven, 1440)).toEqual({ start: 1430, end: 1440 });
   });
 });
