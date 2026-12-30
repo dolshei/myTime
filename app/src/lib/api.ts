@@ -1,7 +1,17 @@
 import { Platform } from 'react-native';
 
 export type Provider = 'GOOGLE' | 'APPLE' | 'EMAIL';
-export type Member = { id: number; name: string; email: string | null; providers: Provider[] };
+export type Member = {
+  id: number;
+  name: string;
+  email: string | null;
+  providers: Provider[];
+  sleepStartMinute: number;
+  sleepEndMinute: number;
+  weekStartDay: number;
+  onboarded: boolean;
+};
+export type Category = { id: number; name: string; color: string };
 
 /** Android 에뮬레이터에서는 10.0.2.2가 개발 컴퓨터를 가리킨다. */
 const localUrl = Platform.select({ android: 'http://10.0.2.2:8080', web: '', default: 'http://localhost:8080' });

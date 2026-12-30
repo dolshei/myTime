@@ -5,20 +5,32 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, spacing } from '@/constants/theme';
 
-type Props = { title: string; description?: string; onBack: () => void; children?: ReactNode; footer?: ReactNode };
+type Props = {
+  title: string;
+  description?: string;
+  onBack?: () => void;
+  top?: ReactNode;
+  children?: ReactNode;
+  footer?: ReactNode;
+};
 
 /** 이전 버튼과 아래쪽 고정 버튼이 있는 입력 화면. */
-export function FormScreen({ title, description, onBack, children, footer }: Props) {
+export function FormScreen({ title, description, onBack, top, children, footer }: Props) {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable accessibilityRole="button" accessibilityLabel="이전" onPress={onBack} style={styles.back}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'arrow_back_ios_new', web: 'arrow_back_ios_new' }}
-            tintColor={colors.ink}
-            size={22}
-          />
-        </Pressable>
+        <View style={styles.bar}>
+          {onBack ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="이전" onPress={onBack} style={styles.back}>
+              <SymbolView
+                name={{ ios: 'chevron.left', android: 'arrow_back_ios_new', web: 'arrow_back_ios_new' }}
+                tintColor={colors.ink}
+                size={22}
+              />
+            </Pressable>
+          ) : null}
+          {top}
+        </View>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <View style={styles.heading}>
             <Text accessibilityRole="header" style={styles.title}>
@@ -37,7 +49,8 @@ export function FormScreen({ title, description, onBack, children, footer }: Pro
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.paper },
   fill: { flex: 1 },
-  back: { width: 44, height: 44, marginLeft: spacing.sm, marginTop: spacing.sm, alignItems: 'center', justifyContent: 'center' },
+  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, paddingTop: spacing.sm },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: 24, paddingTop: spacing.sm, paddingBottom: spacing.lg, gap: 18 },
   heading: { gap: 6 },
   title: { fontSize: 26, lineHeight: 35, fontWeight: '700', color: colors.ink },

@@ -21,6 +21,10 @@ public class ApiException extends RuntimeException {
         this.properties = properties;
     }
 
+    public static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "이미 지워졌거나 찾을 수 없어요.");
+    }
+
     public HttpStatus status() {
         return status;
     }

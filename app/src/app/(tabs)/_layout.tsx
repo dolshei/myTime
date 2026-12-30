@@ -1,8 +1,10 @@
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { StyleSheet, Text } from 'react-native';
 
+import { LoadState } from '@/components/load-state';
 import { colors } from '@/constants/theme';
+import { useMe } from '@/lib/queries';
 
 const tabs: { name: string; title: string; icon: SymbolViewProps['name'] }[] = [
   { name: 'index', title: '오늘', icon: { ios: 'calendar', android: 'calendar_today', web: 'calendar_today' } },
@@ -12,6 +14,13 @@ const tabs: { name: string; title: string; icon: SymbolViewProps['name'] }[] = [
 ];
 
 export default function TabLayout() {
+  const me = useMe();
+  if (!me.data) {
+    return <LoadState error={me.error} retry={me.refetch} />;
+  }
+  if (!me.data.onboarded) {
+    return <Redirect href="/setup" />;
+  }
   return (
     <Tabs
       screenOptions={{

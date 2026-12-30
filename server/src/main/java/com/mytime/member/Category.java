@@ -32,4 +32,25 @@ public class Category {
         this.color = color;
         this.sortOrder = sortOrder;
     }
+
+    void change(String name, String color) {
+        this.name = name;
+        this.color = color;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getColor() {
+        return color;
+    }
+
+    public int getSortOrder() {
+        return sortOrder;
+    }
 }
