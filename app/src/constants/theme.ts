@@ -3,6 +3,7 @@ export const colors = {
   ink: '#1B1D22',
   sub: '#5B616B',
   line: '#DDE0E5',
+  control: '#A9AFB8',
   paper: '#FFFFFF',
   ground: '#F4F5F7',
   fixed: '#FFDD57',
