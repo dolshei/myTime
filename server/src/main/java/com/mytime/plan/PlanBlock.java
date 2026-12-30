@@ -15,10 +15,6 @@ import org.hibernate.type.SqlTypes;
 @Entity
 class PlanBlock {
 
-    enum Status {
-        NONE, DONE, PARTIAL, MISSED
-    }
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -39,7 +35,7 @@ class PlanBlock {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
-    private Status status = Status.NONE;
+    private PlanStatus status = PlanStatus.NONE;
 
     protected PlanBlock() {
     }
@@ -55,6 +51,10 @@ class PlanBlock {
         this.plannerDate = plannerDate;
         this.startMinute = time.startMinute();
         this.endMinute = time.endMinute();
+    }
+
+    void mark(PlanStatus status) {
+        this.status = status;
     }
 
     void rename(String title) {
@@ -81,7 +81,7 @@ class PlanBlock {
         return plannerDate;
     }
 
-    Status getStatus() {
+    PlanStatus getStatus() {
         return status;
     }
 }

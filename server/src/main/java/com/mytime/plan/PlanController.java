@@ -2,8 +2,8 @@ package com.mytime.plan;
 
 import com.mytime.auth.CurrentMember;
 import com.mytime.common.TimeRange;
+import com.mytime.plan.PlanService.PeriodView;
 import com.mytime.plan.PlanService.TodoInput;
-import com.mytime.plan.PlanService.WeekView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -74,6 +75,9 @@ class PlanController {
     record MoveRequest(@NotNull(message = DATE) LocalDate date, int startMinute, int endMinute) {
     }
 
+    record StatusRequest(@NotNull(message = "완료 여부를 골라 주세요.") PlanStatus status) {
+    }
+
     record Created(Long id) {
     }
 
@@ -84,8 +88,13 @@ class PlanController {
     }
 
     @GetMapping("/weeks/{startDate}")
-    WeekView week(@CurrentMember Long memberId, @PathVariable LocalDate startDate) {
-        return plans.week(memberId, startDate);
+    PeriodView week(@CurrentMember Long memberId, @PathVariable LocalDate startDate) {
+        return plans.period(memberId, startDate, startDate.plusDays(6));
+    }
+
+    @GetMapping("/months/{month}")
+    PeriodView month(@CurrentMember Long memberId, @PathVariable YearMonth month) {
+        return plans.period(memberId, month.atDay(1), month.atEndOfMonth());
     }
 
     /** week는 그 주에 속한 아무 날짜나 된다. */
@@ -123,6 +132,19 @@ class PlanController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removeFixed(@CurrentMember Long memberId, @RequestParam List<Long> ids) {
         plans.removeFixed(memberId, ids);
+    }
+
+    @PutMapping("/fixed-schedules/{id}/checks/{date}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void markFixed(@CurrentMember Long memberId, @PathVariable Long id, @PathVariable LocalDate date,
+            @Valid @RequestBody StatusRequest request) {
+        plans.markFixed(memberId, id, date, request.status());
+    }
+
+    @PutMapping("/plan-blocks/{id}/status")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void markBlock(@CurrentMember Long memberId, @PathVariable Long id, @Valid @RequestBody StatusRequest request) {
+        plans.markBlock(memberId, id, request.status());
     }
 
     @PostMapping("/plan-blocks")

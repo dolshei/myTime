@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { categoryColor } from '@/components/category-choices';
+import { todoColor } from '@/components/category-choices';
 import { colors, radius } from '@/constants/theme';
 import type { Category } from '@/lib/api';
 import type { Block, DayPlan, Todo } from '@/lib/plan';
@@ -36,7 +36,7 @@ export function DayTimeline({ day, todos, categories, onPressBlock, onPressFree,
       end: block.endMinute,
       title: block.title,
       detail: formatDuration(block.endMinute - block.startMinute),
-      color: categoryColor(categories, todos.find((todo) => todo.id === block.todoId)?.categoryId ?? null),
+      color: todoColor(categories, todos, block.todoId),
       free: false,
       onPress: onPressBlock && (() => onPressBlock(block)),
     })),

@@ -16,7 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 주간 계획. 시간이 겹치지 않게 하는 규칙은 모두 여기에서 검사한다. */
+/** 주간 계획. PLAN의 시간이 겹치지 않게 하는 규칙은 모두 여기에서 검사한다. */
 @Service
 @Transactional
 class PlanService {
@@ -25,14 +25,26 @@ class PlanService {
             Integer estimatedMinutes, long placedCount, long doneCount) {
     }
 
-    record FixedView(Long id, String title, Integer dayOfWeek, LocalDate date, int startMinute, int endMinute) {
+    record FixedView(Long id, String title, Integer dayOfWeek, LocalDate date, int startMinute, int endMinute,
+            LocalDate validFrom, LocalDate validUntil) {
     }
 
     record BlockView(Long id, Long todoId, String title, LocalDate date, int startMinute, int endMinute,
-            PlanBlock.Status status) {
+            PlanStatus status) {
     }
 
-    record WeekView(LocalDate startDate, List<TodoView> todos, List<FixedView> fixed, List<BlockView> blocks) {
+    record CheckView(Long fixedId, LocalDate date, PlanStatus status) {
+    }
+
+    record RecordView(Long id, String title, DoRecord.Kind kind, Long categoryId, LocalDate date, int startMinute,
+            int endMinute) {
+    }
+
+    record ReflectionView(Reflection.Period period, LocalDate startDate, String content) {
+    }
+
+    record PeriodView(LocalDate startDate, List<TodoView> todos, List<FixedView> fixed, List<BlockView> blocks,
+            List<CheckView> checks, List<RecordView> records, List<ReflectionView> reflections) {
     }
 
     record TodoInput(String title, Long categoryId, boolean important, int targetCount, Integer estimatedMinutes) {
@@ -43,33 +55,46 @@ class PlanService {
     private final TodoRepository todos;
     private final FixedScheduleRepository fixedSchedules;
     private final PlanBlockRepository blocks;
+    private final FixedCheckRepository checks;
+    private final DoRecordRepository records;
+    private final ReflectionRepository reflections;
     private final Clock clock;
 
     PlanService(MemberRepository members, CategoryRepository categories, TodoRepository todos,
-            FixedScheduleRepository fixedSchedules, PlanBlockRepository blocks, Clock clock) {
+            FixedScheduleRepository fixedSchedules, PlanBlockRepository blocks, FixedCheckRepository checks,
+            DoRecordRepository records, ReflectionRepository reflections, Clock clock) {
         this.members = members;
         this.categories = categories;
         this.todos = todos;
         this.fixedSchedules = fixedSchedules;
         this.blocks = blocks;
+        this.checks = checks;
+        this.records = records;
+        this.reflections = reflections;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
-    public WeekView week(Long memberId, LocalDate startDate) {
-        LocalDate last = startDate.plusDays(6);
-        List<Todo> weekTodos = todos.findByMemberIdAndWeekStartDateBetweenOrderById(memberId, startDate, last);
+    public PeriodView period(Long memberId, LocalDate startDate, LocalDate last) {
+        List<Todo> periodTodos = todos.findByMemberIdAndWeekStartDateBetweenOrderById(memberId, startDate, last);
         Map<Long, List<PlanBlock>> placed = blocks
-                .findByMemberIdAndTodoIdIn(memberId, weekTodos.stream().map(Todo::getId).toList()).stream()
+                .findByMemberIdAndTodoIdIn(memberId, periodTodos.stream().map(Todo::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PlanBlock::getTodoId));
-        return new WeekView(startDate,
-                weekTodos.stream().map(todo -> view(todo, placed.getOrDefault(todo.getId(), List.of()))).toList(),
+        return new PeriodView(startDate,
+                periodTodos.stream().map(todo -> view(todo, placed.getOrDefault(todo.getId(), List.of()))).toList(),
                 fixedSchedules.findByMemberIdOrderByStartMinuteAscIdAsc(memberId).stream()
-                        .filter(fixed -> fixed.getScheduleDate() == null
-                                || !fixed.getScheduleDate().isBefore(startDate) && !fixed.getScheduleDate().isAfter(last))
+                        .filter(fixed -> fixed.isWithin(startDate, last))
                         .map(PlanService::view).toList(),
                 blocks.findByMemberIdAndPlannerDateBetweenOrderByPlannerDateAscStartMinuteAsc(memberId, startDate, last)
-                        .stream().map(PlanService::view).toList());
+                        .stream().map(PlanService::view).toList(),
+                checks.findByMemberIdAndPlannerDateBetween(memberId, startDate, last).stream()
+                        .map(check -> new CheckView(check.getFixedScheduleId(), check.getPlannerDate(), check.getStatus()))
+                        .toList(),
+                records.findByMemberIdAndPlannerDateBetweenOrderByPlannerDateAscStartMinuteAsc(memberId, startDate, last)
+                        .stream().map(PlanService::view).toList(),
+                reflections.findByMemberIdAndStartDateBetween(memberId, startDate, last).stream()
+                        .map(item -> new ReflectionView(item.getPeriod(), item.getStartDate(), item.getContent()))
+                        .toList());
     }
 
     public Long addTodo(Long memberId, LocalDate date, TodoInput input) {
@@ -110,17 +135,23 @@ class PlanService {
         }
     }
 
-    /** 요일마다 하나씩 만든다. replaceIds는 고치기 전의 일정이며 함께 지운다. */
+    /**
+     * 요일마다 하나씩 만든다. replaceIds는 고치기 전의 일정이다.
+     * 반복 일정의 변경은 이번 주부터 적용하고, 지난주까지의 시간표는 그대로 둔다.
+     */
     public void saveFixed(Long memberId, List<Long> replaceIds, String title, List<Integer> daysOfWeek, LocalDate date,
             TimeRange time) {
-        LocalDate today = lock(memberId).today(clock.instant());
-        fixedSchedules.deleteAll(findFixed(memberId, replaceIds));
-        fixedSchedules.flush();
+        Member member = lock(memberId);
+        LocalDate today = member.today(clock.instant());
+        LocalDate thisWeek = member.weekStart(today);
+        List<FixedSchedule> replaced = findFixed(memberId, replaceIds);
         List<FixedSchedule> created = date != null
                 ? List.of(FixedSchedule.once(memberId, title.strip(), date, time))
                 : daysOfWeek.stream().distinct()
-                        .map(day -> FixedSchedule.weekly(memberId, title.strip(), day, time)).toList();
-        List<FixedSchedule> existing = fixedSchedules.findByMemberIdOrderByStartMinuteAscIdAsc(memberId);
+                        .map(day -> FixedSchedule.weekly(memberId, title.strip(), day, time, thisWeek)).toList();
+        List<FixedSchedule> existing = fixedSchedules.findByMemberIdOrderByStartMinuteAscIdAsc(memberId).stream()
+                .filter(fixed -> !fixed.isEnded() && !replaced.contains(fixed))
+                .filter(fixed -> fixed.isWeekly() || !fixed.getScheduleDate().isBefore(thisWeek)).toList();
         // 지난 계획은 이미 끝난 일이므로 오늘부터의 계획과만 견준다.
         List<PlanBlock> upcoming = date != null
                 ? blocks.findByMemberIdAndPlannerDateBetweenOrderByPlannerDateAscStartMinuteAsc(memberId, date, date)
@@ -133,11 +164,46 @@ class PlanService {
                     .ifPresent(block -> rejectConflict(block.getTitle()));
         }
         fixedSchedules.saveAll(created);
+        for (FixedSchedule old : replaced) {
+            created.stream().filter(old::isSameDayAs).findFirst().ifPresent(next ->
+                    checks.findByFixedScheduleIdAndPlannerDateGreaterThanEqual(old.getId(), thisWeek)
+                            .forEach(check -> check.moveTo(next.getId())));
+        }
+        checks.flush();
+        replaced.forEach(old -> retire(old, thisWeek));
     }
 
     public void removeFixed(Long memberId, List<Long> ids) {
+        Member member = lock(memberId);
+        LocalDate thisWeek = member.weekStart(member.today(clock.instant()));
+        findFixed(memberId, ids).forEach(fixed -> retire(fixed, thisWeek));
+    }
+
+    public void markFixed(Long memberId, Long id, LocalDate date, PlanStatus status) {
         lock(memberId);
-        fixedSchedules.deleteAll(findFixed(memberId, ids));
+        FixedSchedule fixed = fixedSchedules.findByMemberIdAndIdIn(memberId, List.of(id)).stream()
+                .filter(found -> found.isOn(date)).findFirst().orElseThrow(ApiException::notFound);
+        FixedCheck check = checks.findByFixedScheduleIdAndPlannerDate(id, date)
+                .orElseGet(() -> new FixedCheck(memberId, fixed.getId(), date));
+        if (status == PlanStatus.NONE) {
+            checks.delete(check);
+        } else {
+            check.mark(status);
+            checks.save(check);
+        }
+    }
+
+    public void markBlock(Long memberId, Long blockId, PlanStatus status) {
+        lock(memberId);
+        findBlock(memberId, blockId).mark(status);
+    }
+
+    private void retire(FixedSchedule fixed, LocalDate thisWeek) {
+        if (fixed.startedBefore(thisWeek)) {
+            fixed.endBefore(thisWeek);
+        } else {
+            fixedSchedules.delete(fixed);
+        }
     }
 
     public Long place(Long memberId, Long todoId, LocalDate date, TimeRange time) {
@@ -219,6 +285,9 @@ class PlanService {
         if (found.size() != distinct.size()) {
             throw ApiException.notFound();
         }
+        if (found.stream().anyMatch(FixedSchedule::isEnded)) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_ENDED", "지난 고정 일정은 고칠 수 없어요.");
+        }
         return found;
     }
 
@@ -227,14 +296,19 @@ class PlanService {
     }
 
     private static TodoView view(Todo todo, List<PlanBlock> placed) {
-        long done = placed.stream().filter(block -> block.getStatus() == PlanBlock.Status.DONE).count();
+        long done = placed.stream().filter(block -> block.getStatus() == PlanStatus.DONE).count();
         return new TodoView(todo.getId(), todo.getTitle(), todo.getCategoryId(), todo.isImportant(),
                 todo.getTargetCount(), todo.getEstimatedMinutes(), placed.size(), done);
     }
 
     private static FixedView view(FixedSchedule fixed) {
         return new FixedView(fixed.getId(), fixed.getTitle(), fixed.getDayOfWeek(), fixed.getScheduleDate(),
-                fixed.time().startMinute(), fixed.time().endMinute());
+                fixed.time().startMinute(), fixed.time().endMinute(), fixed.getValidFrom(), fixed.getValidUntil());
+    }
+
+    private static RecordView view(DoRecord item) {
+        return new RecordView(item.getId(), item.getTitle(), item.getKind(), item.getCategoryId(), item.getPlannerDate(),
+                item.time().startMinute(), item.time().endMinute());
     }
 
     private static BlockView view(PlanBlock block) {

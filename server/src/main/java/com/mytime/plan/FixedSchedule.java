@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import java.time.LocalDate;
+import java.util.Objects;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -32,6 +33,10 @@ class FixedSchedule {
     @JdbcTypeCode(SqlTypes.SMALLINT)
     private int endMinute;
 
+    private LocalDate validFrom;
+
+    private LocalDate validUntil;
+
     protected FixedSchedule() {
     }
 
@@ -44,8 +49,10 @@ class FixedSchedule {
         this.endMinute = time.endMinute();
     }
 
-    static FixedSchedule weekly(Long memberId, String title, int dayOfWeek, TimeRange time) {
-        return new FixedSchedule(memberId, title, dayOfWeek, null, time);
+    static FixedSchedule weekly(Long memberId, String title, int dayOfWeek, TimeRange time, LocalDate from) {
+        FixedSchedule fixed = new FixedSchedule(memberId, title, dayOfWeek, null, time);
+        fixed.validFrom = from;
+        return fixed;
     }
 
     static FixedSchedule once(Long memberId, String title, LocalDate date, TimeRange time) {
@@ -53,7 +60,40 @@ class FixedSchedule {
     }
 
     boolean isOn(LocalDate date) {
-        return scheduleDate != null ? scheduleDate.equals(date) : dayOfWeek == date.getDayOfWeek().getValue();
+        return scheduleDate != null ? scheduleDate.equals(date)
+                : dayOfWeek == date.getDayOfWeek().getValue()
+                        && (validFrom == null || !date.isBefore(validFrom))
+                        && (validUntil == null || !date.isAfter(validUntil));
+    }
+
+    boolean isWeekly() {
+        return scheduleDate == null;
+    }
+
+    boolean isEnded() {
+        return validUntil != null;
+    }
+
+    /** 이번 주 전에도 있던 반복 일정인지. 그렇다면 지우지 않고 지난주까지로 끝낸다. */
+    boolean startedBefore(LocalDate week) {
+        return isWeekly() && (validFrom == null || validFrom.isBefore(week));
+    }
+
+    void endBefore(LocalDate week) {
+        validUntil = week.minusDays(1);
+    }
+
+    /** 이 기간에 하루라도 있는지. */
+    boolean isWithin(LocalDate first, LocalDate last) {
+        return isWeekly()
+                ? (validFrom == null || !validFrom.isAfter(last)) && (validUntil == null || !validUntil.isBefore(first))
+                : !scheduleDate.isBefore(first) && !scheduleDate.isAfter(last);
+    }
+
+    /** 고친 뒤에도 완료 표시를 이어받을 같은 요일의 일정인지. */
+    boolean isSameDayAs(FixedSchedule other) {
+        return Objects.equals(dayOfWeek, other.dayOfWeek)
+                && Objects.equals(scheduleDate, other.scheduleDate);
     }
 
     /** 같은 날에 함께 있을 수 있고 시간이 겹치는지 본다. */
@@ -82,5 +122,13 @@ class FixedSchedule {
 
     LocalDate getScheduleDate() {
         return scheduleDate;
+    }
+
+    LocalDate getValidFrom() {
+        return validFrom;
+    }
+
+    LocalDate getValidUntil() {
+        return validUntil;
     }
 }

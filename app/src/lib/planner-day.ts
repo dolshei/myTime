@@ -55,6 +55,11 @@ export function plannerDateOf(now: Date): string {
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 }
 
+/** 기기의 현지 시각을 새벽 3시부터 지난 분으로 바꾼다. */
+export function offsetOf(now: Date): number {
+  return (now.getHours() * 60 + now.getMinutes() - DAY_START_HOUR * 60 + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+}
+
 export function formatTime(offset: number): string {
   const { meridiem, hour, minute } = fromOffset(offset);
   return `${meridiem === 'am' ? '오전' : '오후'} ${hour}:${String(minute).padStart(2, '0')}`;
