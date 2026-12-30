@@ -21,6 +21,9 @@ public class SessionService implements OpaqueTokenIntrospector {
 
     static final Duration LIFETIME = Duration.ofDays(60);
 
+    /** 로그인하거나 본인을 확인한 뒤 이 시간 동안 로그인 방법을 바꿀 수 있다. */
+    private static final Duration VERIFIED_FOR = Duration.ofMinutes(10);
+
     private final MemberSessionRepository sessions;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
@@ -54,6 +57,18 @@ public class SessionService implements OpaqueTokenIntrospector {
         Long memberId = session.getMemberId();
         return new DefaultOAuth2AuthenticatedPrincipal(
                 memberId.toString(), Map.of("memberId", memberId), List.of());
+    }
+
+    @Transactional
+    public void markVerified(String token) {
+        sessions.findByTokenHash(Hashes.sha256(token)).ifPresent(session -> session.verified(clock.instant()));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isVerified(String token) {
+        return sessions.findByTokenHash(Hashes.sha256(token))
+                .filter(session -> clock.instant().isBefore(session.getVerifiedAt().plus(VERIFIED_FOR)))
+                .isPresent();
     }
 
     @Transactional

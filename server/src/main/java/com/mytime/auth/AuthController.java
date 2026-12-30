@@ -21,8 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 class AuthController {
 
-    private static final String EMAIL = "이메일 주소를 확인해 주세요.";
-    private static final String PASSWORD = "비밀번호는 8자 이상이어야 해요.";
+    static final String EMAIL = "이메일 주소를 확인해 주세요.";
+    static final String PASSWORD = "비밀번호는 8자 이상이어야 해요.";
     private static final String CODE = "6자리 번호를 입력해 주세요.";
 
     record SignupRequest(

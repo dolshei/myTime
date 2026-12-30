@@ -21,8 +21,8 @@ export default function WelcomeScreen() {
   const [terms, setTerms] = useState(noTerms);
 
   async function send(credential: SocialCredential, agreedToTerms: boolean) {
-    const { path, idToken, name } = credential;
-    const { token } = await api<{ token: string }>('POST', path, { idToken, name, agreedToTerms });
+    const { provider, idToken, name } = credential;
+    const { token } = await api<{ token: string }>('POST', `/api/auth/${provider}`, { idToken, name, agreedToTerms });
     await signIn(token);
   }
 

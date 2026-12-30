@@ -24,6 +24,8 @@ class MemberSession {
 
     private Instant createdAt;
 
+    private Instant verifiedAt;
+
     protected MemberSession() {
     }
 
@@ -31,11 +33,20 @@ class MemberSession {
         this.memberId = memberId;
         this.tokenHash = tokenHash;
         this.createdAt = createdAt;
+        this.verifiedAt = createdAt;
         this.expiresAt = expiresAt;
     }
 
     void extendTo(Instant expiresAt) {
         this.expiresAt = expiresAt;
+    }
+
+    void verified(Instant now) {
+        this.verifiedAt = now;
+    }
+
+    Instant getVerifiedAt() {
+        return verifiedAt;
     }
 
     Long getMemberId() {

@@ -59,6 +59,13 @@ public class Member {
         return value.length() > MAX_NAME_LENGTH ? value.substring(0, MAX_NAME_LENGTH) : value;
     }
 
+    /** 이메일 없이 가입한 회원이 이메일을 연결하면 채운다. */
+    public void fillEmail(String email) {
+        if (this.email == null) {
+            this.email = email;
+        }
+    }
+
     void changeSettings(int sleepStartMinute, int sleepEndMinute, int weekStartDay, Instant now) {
         this.sleepStartMinute = sleepStartMinute;
         this.sleepEndMinute = sleepEndMinute;

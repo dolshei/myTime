@@ -16,7 +16,7 @@ import org.springframework.data.domain.Persistable;
 class EmailCode implements Persistable<String> {
 
     enum Purpose {
-        SIGNUP, RESET
+        SIGNUP, RESET, LINK
     }
 
     static final Duration LIFETIME = Duration.ofMinutes(10);
@@ -37,6 +37,9 @@ class EmailCode implements Persistable<String> {
 
     private String passwordHash;
 
+    /** 로그인 방법을 추가하는 회원. LINK에만 있다. */
+    private Long memberId;
+
     @JdbcTypeCode(SqlTypes.TINYINT)
     private int attempts;
 
@@ -47,12 +50,14 @@ class EmailCode implements Persistable<String> {
     protected EmailCode() {
     }
 
-    EmailCode(String id, Purpose purpose, String email, String code, String passwordHash, Instant now) {
+    EmailCode(String id, Purpose purpose, String email, String code, String passwordHash, Long memberId,
+            Instant now) {
         this.id = id;
         this.purpose = purpose;
         this.email = email;
         this.codeHash = Hashes.sha256(id + code);
         this.passwordHash = passwordHash;
+        this.memberId = memberId;
         this.createdAt = now;
         this.expiresAt = now.plus(LIFETIME);
     }
@@ -68,6 +73,10 @@ class EmailCode implements Persistable<String> {
 
     Purpose getPurpose() {
         return purpose;
+    }
+
+    Long getMemberId() {
+        return memberId;
     }
 
     String getEmail() {

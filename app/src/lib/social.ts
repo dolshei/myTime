@@ -1,9 +1,11 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { Platform } from 'react-native';
 
-import { ApiError } from '@/lib/api';
+import { ApiError, type Provider } from '@/lib/api';
 
-export type SocialCredential = { path: '/api/auth/google' | '/api/auth/apple'; idToken: string; name?: string };
+export type SocialCredential = { provider: 'google' | 'apple'; idToken: string; name?: string };
+
+export const providerNames: Record<Provider, string> = { GOOGLE: 'Google', APPLE: 'Apple', EMAIL: '이메일' };
 
 const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 
@@ -20,7 +22,7 @@ export async function signInWithGoogle(): Promise<SocialCredential | null> {
   if (result.type !== 'success' || !result.data.idToken) {
     return null;
   }
-  return { path: '/api/auth/google', idToken: result.data.idToken, name: result.data.user.name ?? undefined };
+  return { provider: 'google', idToken: result.data.idToken, name: result.data.user.name ?? undefined };
 }
 
 /** Apple은 이름을 처음 로그인할 때 한 번만 알려준다. */
@@ -33,7 +35,7 @@ export async function signInWithApple(): Promise<SocialCredential | null> {
       ],
     });
     const name = [fullName?.familyName, fullName?.givenName].filter(Boolean).join('');
-    return identityToken ? { path: '/api/auth/apple', idToken: identityToken, name: name || undefined } : null;
+    return identityToken ? { provider: 'apple', idToken: identityToken, name: name || undefined } : null;
   } catch (error) {
     if ((error as { code?: string }).code === 'ERR_REQUEST_CANCELED') {
       return null;

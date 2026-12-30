@@ -7,12 +7,11 @@ import { Button } from '@/components/button';
 import { ErrorText } from '@/components/error-text';
 import { FormScreen } from '@/components/form-screen';
 import { colors, spacing } from '@/constants/theme';
-import { errorMessage, type Provider } from '@/lib/api';
+import { errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useMe } from '@/lib/queries';
+import { providerNames } from '@/lib/social';
 import { useSubmit } from '@/lib/use-submit';
-
-const providerNames: Record<Provider, string> = { GOOGLE: 'Google', APPLE: 'Apple', EMAIL: '이메일' };
 
 export default function SettingsScreen() {
   const { signOut, withdraw } = useAuth();
@@ -55,6 +54,7 @@ export default function SettingsScreen() {
         </View>
       ) : null}
       {me.data ? <AlertSettings me={me.data} /> : null}
+      <Button kind="secondary" label="로그인 방법 바꾸기" onPress={() => router.push('/login-methods')} />
       <Button kind="secondary" label="Google 캘린더 일정 가져오기" onPress={() => router.push('/calendar')} />
       <Button kind="secondary" label="수면 시간, 시작 요일, 영역 바꾸기" onPress={() => router.push('/setup')} />
       <ErrorText message={me.error ? errorMessage(me.error) : null} />
