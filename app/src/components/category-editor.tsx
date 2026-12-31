@@ -16,7 +16,7 @@ type Draft = { id: number | null; name: string; color: string };
 type Props = {
   categories: Category[];
   /** 있으면 영역을 눌러 고르고, 고른 영역을 아래 버튼으로 고친다. 없으면 누른 영역을 바로 고친다. */
-  pick?: { value: number | null; onChange: (id: number | null) => void };
+  pick?: { value: number | null; onChange: (id: number | null) => void; onEditing: (editing: boolean) => void };
 };
 
 const NEW = 0;
@@ -27,6 +27,11 @@ export function CategoryEditor({ categories, pick }: Props) {
   const { busy, error, submit } = useSubmit();
   const [draft, setDraft] = useState<Draft | null>(null);
 
+  function edit(next: Draft | null) {
+    setDraft(next);
+    pick?.onEditing(next !== null);
+  }
+
   const picked = categories.find((category) => category.id === pick?.value);
 
   function finish(action: () => Promise<unknown>) {
@@ -34,13 +39,22 @@ export function CategoryEditor({ categories, pick }: Props) {
       await action();
       await queryClient.invalidateQueries({ queryKey: ['categories'] });
       await refreshPlan();
-      setDraft(null);
+      edit(null);
+    });
+  }
+
+  function save({ id, name, color }: Draft) {
+    return finish(async () => {
+      const saved = id
+        ? await api<Category>('PUT', `/api/categories/${id}`, { name, color })
+        : await api<Category>('POST', '/api/categories', { name, color });
+      pick?.onChange(saved.id);
     });
   }
 
   function startNew() {
     const unused = categoryPalette.find((color) => !categories.some((category) => category.color === color));
-    setDraft({ id: null, name: '', color: unused ?? categoryPalette[0] });
+    edit({ id: null, name: '', color: unused ?? categoryPalette[0] });
   }
 
   return (
@@ -57,24 +71,26 @@ export function CategoryEditor({ categories, pick }: Props) {
           if (id === NEW) {
             startNew();
           } else if (pick) {
-            setDraft(null);
+            edit(null);
             pick.onChange(id);
           } else if (category) {
-            setDraft({ ...category });
+            edit({ ...category });
           }
         }}
       />
       {picked && !draft ? (
-        <Button kind="plain" label={`‘${picked.name}’ 영역 고치기·삭제`} onPress={() => setDraft({ ...picked })} />
+        <Button kind="plain" label={`‘${picked.name}’ 영역 고치기·삭제`} onPress={() => edit({ ...picked })} />
       ) : null}
       {draft ? (
         <View style={styles.form}>
           <TextField
             label="영역 이름"
             value={draft.name}
-            onChangeText={(name) => setDraft({ ...draft, name })}
+            onChangeText={(name) => edit({ ...draft, name })}
             maxLength={20}
             placeholder="예: 가족"
+            returnKeyType="done"
+            onSubmitEditing={() => draft.name.trim() && save(draft)}
           />
           <View style={styles.colors}>
             {categoryPalette.map((color, i) => (
@@ -83,7 +99,7 @@ export function CategoryEditor({ categories, pick }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={`색 ${i + 1}`}
                 accessibilityState={{ selected: draft.color === color }}
-                onPress={() => setDraft({ ...draft, color })}
+                onPress={() => edit({ ...draft, color })}
                 style={[styles.color, { backgroundColor: color }, draft.color === color && styles.selected]}
               />
             ))}
@@ -93,15 +109,7 @@ export function CategoryEditor({ categories, pick }: Props) {
             label={draft.id ? '영역 저장' : '영역 추가'}
             busy={busy}
             disabled={!draft.name.trim()}
-            onPress={() => {
-              const body = { name: draft.name, color: draft.color };
-              finish(async () => {
-                const saved = draft.id
-                  ? await api<Category>('PUT', `/api/categories/${draft.id}`, body)
-                  : await api<Category>('POST', '/api/categories', body);
-                pick?.onChange(saved.id);
-              });
-            }}
+            onPress={() => save(draft)}
           />
           {draft.id ? (
             <Button
@@ -116,7 +124,7 @@ export function CategoryEditor({ categories, pick }: Props) {
               }
             />
           ) : null}
-          <Button kind="plain" label="닫기" disabled={busy} onPress={() => setDraft(null)} />
+          <Button kind="plain" label="닫기" disabled={busy} onPress={() => edit(null)} />
         </View>
       ) : null}
     </View>

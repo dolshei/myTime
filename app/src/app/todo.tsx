@@ -37,6 +37,8 @@ function TodoForm({ week, todo, categories }: { week: string; todo?: Todo; categ
   const [targetCount, setTargetCount] = useState(todo?.targetCount ?? 1);
   const [estimatedMinutes, setEstimatedMinutes] = useState(todo?.estimatedMinutes ?? null);
 
+  const [editingCategory, setEditingCategory] = useState(false);
+
   const finish = (action: () => Promise<unknown>) =>
     submit(async () => {
       await action();
@@ -51,11 +53,11 @@ function TodoForm({ week, todo, categories }: { week: string; todo?: Todo; categ
       onBack={goBack}
       footer={
         <>
-          <ErrorText message={error} />
+          <ErrorText message={editingCategory ? '쓰고 있는 영역을 먼저 저장하거나 닫아 주세요.' : error} />
           <Button
             label={todo ? '저장' : '추가'}
             busy={busy}
-            disabled={!title.trim() || estimatedMinutes === 0}
+            disabled={!title.trim() || estimatedMinutes === 0 || editingCategory}
             onPress={() =>
               finish(() => (todo ? api('PUT', `/api/todos/${todo.id}`, body) : api('POST', `/api/todos?week=${week}`, body)))
             }
@@ -64,7 +66,7 @@ function TodoForm({ week, todo, categories }: { week: string; todo?: Todo; categ
       }>
       <TextField label="할 일" value={title} onChangeText={setTitle} maxLength={100} placeholder="예: 스트레칭" autoFocus={!todo} />
       <Section title="영역">
-        <CategoryEditor categories={categories} pick={{ value: categoryId, onChange: setCategoryId }} />
+        <CategoryEditor categories={categories} pick={{ value: categoryId, onChange: setCategoryId, onEditing: setEditingCategory }} />
       </Section>
       <Section title="중요도">
         <Choices

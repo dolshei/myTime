@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Wheel } from '@/components/wheel';
@@ -36,20 +36,30 @@ export function TimeRangePicker({ value, onChange, kind = 'range' }: Props) {
   const time = fromOffset(value[field]);
   const labels = kind === 'sleep' ? { start: '취침', end: '기상' } : { start: '시작', end: '종료' };
 
+  // 두 다이얼이 거의 동시에 멈춰도 먼저 바뀐 값을 잃지 않도록 최신 값에 이어서 바꾼다.
+  const latest = useRef(value);
+
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
+
   function change(part: Partial<DialTime>) {
-    const next = { ...time, ...part };
+    latest.current = moved(latest.current, part);
+    onChange(latest.current);
+  }
+
+  function moved(current: TimeRange, part: Partial<DialTime>): TimeRange {
+    const next = { ...fromOffset(current[field]), ...part };
     if (field === 'end') {
-      onChange({ ...value, end: kind === 'sleep' ? toOffset(next) : toEndOffset(next) });
-      return;
+      return { ...current, end: kind === 'sleep' ? toOffset(next) : toEndOffset(next) };
     }
     const start = toOffset(next);
-    if (kind === 'sleep' || start < value.end) {
-      onChange({ ...value, start });
-    } else {
-      // 시작이 종료를 지나가면 길이를 유지한 채 종료도 함께 옮긴다.
-      const length = Math.max(MINUTE_STEP, value.end - value.start);
-      onChange({ start, end: Math.min(MINUTES_PER_DAY, start + length) });
+    if (kind === 'sleep' || start < current.end) {
+      return { ...current, start };
     }
+    // 시작이 종료를 지나가면 길이를 유지한 채 종료도 함께 옮긴다.
+    const length = Math.max(MINUTE_STEP, current.end - current.start);
+    return { start, end: Math.min(MINUTES_PER_DAY, start + length) };
   }
 
   return (

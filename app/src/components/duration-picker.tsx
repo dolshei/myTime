@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Choices } from '@/components/choice';
@@ -21,6 +21,17 @@ export function DurationPicker({ value, onChange }: Props) {
   const minutes = value ?? DEFAULT_CUSTOM;
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
+  // 두 다이얼이 거의 동시에 멈춰도 먼저 바뀐 값을 잃지 않도록 최신 값에 이어서 바꾼다.
+  const latest = useRef(minutes);
+
+  useEffect(() => {
+    latest.current = minutes;
+  }, [minutes]);
+
+  function turn(update: (current: number) => number) {
+    latest.current = update(latest.current);
+    onChange(latest.current);
+  }
 
   return (
     <View style={styles.picker}>
@@ -39,12 +50,12 @@ export function DurationPicker({ value, onChange }: Props) {
       {custom ? (
         <>
           <View style={styles.dial}>
-            <Wheel label="걸리는 시간" items={HOURS} index={hour} onChange={(i) => onChange(i * 60 + minute)} />
+            <Wheel label="걸리는 시간" items={HOURS} index={hour} onChange={(i) => turn((current) => i * 60 + (current % 60))} />
             <Wheel
               label="걸리는 분"
               items={MINUTES}
               index={minute / MINUTE_STEP}
-              onChange={(i) => onChange(hour * 60 + i * MINUTE_STEP)}
+              onChange={(i) => turn((current) => current - (current % 60) + i * MINUTE_STEP)}
             />
           </View>
           <Text accessibilityLiveRegion="polite" style={[styles.summary, !minutes && styles.invalid]}>
