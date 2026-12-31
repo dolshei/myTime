@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { CategoryChoices } from '@/components/category-choices';
+import { CategoryEditor } from '@/components/category-editor';
 import { Choices } from '@/components/choice';
+import { DurationPicker } from '@/components/duration-picker';
 import { ErrorText } from '@/components/error-text';
 import { FormScreen } from '@/components/form-screen';
 import { LoadState } from '@/components/load-state';
@@ -15,10 +16,8 @@ import { goBack } from '@/lib/navigation';
 import { remaining, type Todo } from '@/lib/plan';
 import { usePlan, useRefreshPlan } from '@/lib/queries';
 import { useSubmit } from '@/lib/use-submit';
-import { formatDuration } from '@/lib/week';
 
 const COUNTS = [1, 2, 3, 4, 5, 6, 7];
-const DURATIONS = [10, 20, 30, 60, 90, 120, 180];
 
 export default function TodoScreen() {
   const { week, id } = useLocalSearchParams<{ week: string; id?: string }>();
@@ -38,6 +37,8 @@ function TodoForm({ week, todo, categories }: { week: string; todo?: Todo; categ
   const [targetCount, setTargetCount] = useState(todo?.targetCount ?? 1);
   const [estimatedMinutes, setEstimatedMinutes] = useState(todo?.estimatedMinutes ?? null);
 
+  const [editingCategory, setEditingCategory] = useState(false);
+
   const finish = (action: () => Promise<unknown>) =>
     submit(async () => {
       await action();
@@ -52,11 +53,11 @@ function TodoForm({ week, todo, categories }: { week: string; todo?: Todo; categ
       onBack={goBack}
       footer={
         <>
-          <ErrorText message={error} />
+          <ErrorText message={editingCategory ? '쓰고 있는 영역을 먼저 저장하거나 닫아 주세요.' : error} />
           <Button
             label={todo ? '저장' : '추가'}
             busy={busy}
-            disabled={!title.trim()}
+            disabled={!title.trim() || estimatedMinutes === 0 || editingCategory}
             onPress={() =>
               finish(() => (todo ? api('PUT', `/api/todos/${todo.id}`, body) : api('POST', `/api/todos?week=${week}`, body)))
             }
@@ -65,7 +66,7 @@ function TodoForm({ week, todo, categories }: { week: string; todo?: Todo; categ
       }>
       <TextField label="할 일" value={title} onChangeText={setTitle} maxLength={100} placeholder="예: 스트레칭" autoFocus={!todo} />
       <Section title="영역">
-        <CategoryChoices categories={categories} value={categoryId} onChange={setCategoryId} />
+        <CategoryEditor categories={categories} pick={{ value: categoryId, onChange: setCategoryId, onEditing: setEditingCategory }} />
       </Section>
       <Section title="중요도">
         <Choices
@@ -86,14 +87,7 @@ function TodoForm({ week, todo, categories }: { week: string; todo?: Todo; categ
         />
       </Section>
       <Section title="한 번에 얼마나 걸리나요?" hint="정하지 않으면 1시간으로 배치해요.">
-        <Choices<number | null>
-          options={[
-            { value: null, label: '모르겠어요' },
-            ...DURATIONS.map((minutes) => ({ value: minutes, label: formatDuration(minutes) })),
-          ]}
-          selected={(minutes) => minutes === estimatedMinutes}
-          onPress={setEstimatedMinutes}
-        />
+        <DurationPicker value={estimatedMinutes} onChange={setEstimatedMinutes} />
       </Section>
       {todo ? (
         <View style={styles.more}>
