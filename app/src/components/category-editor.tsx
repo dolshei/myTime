@@ -13,12 +13,21 @@ import { useSubmit } from '@/lib/use-submit';
 
 type Draft = { id: number | null; name: string; color: string };
 
-/** 영역을 누르면 이름과 색을 고친다. */
-export function CategoryEditor({ categories }: { categories: Category[] }) {
+type Props = {
+  categories: Category[];
+  /** 있으면 영역을 눌러 고르고, 고른 영역을 아래 버튼으로 고친다. 없으면 누른 영역을 바로 고친다. */
+  pick?: { value: number | null; onChange: (id: number | null) => void };
+};
+
+const NEW = 0;
+
+export function CategoryEditor({ categories, pick }: Props) {
   const queryClient = useQueryClient();
   const refreshPlan = useRefreshPlan();
   const { busy, error, submit } = useSubmit();
   const [draft, setDraft] = useState<Draft | null>(null);
+
+  const picked = categories.find((category) => category.id === pick?.value);
 
   function finish(action: () => Promise<unknown>) {
     return submit(async () => {
@@ -36,21 +45,28 @@ export function CategoryEditor({ categories }: { categories: Category[] }) {
 
   return (
     <View style={styles.editor}>
-      <Choices
+      <Choices<number | null>
         options={[
           ...categories.map(({ id, name, color }) => ({ value: id, label: name, color })),
-          { value: 0, label: '+ 추가' },
+          ...(pick ? [{ value: null, label: '없음', color: colors.uncategorized }] : []),
+          { value: NEW, label: '+ 추가' },
         ]}
-        selected={(id) => draft !== null && (draft.id ?? 0) === id}
+        selected={(id) => (draft ? (draft.id ?? NEW) === id : pick !== undefined && pick.value === id)}
         onPress={(id) => {
           const category = categories.find((item) => item.id === id);
-          if (category) {
-            setDraft({ ...category });
-          } else {
+          if (id === NEW) {
             startNew();
+          } else if (pick) {
+            setDraft(null);
+            pick.onChange(id);
+          } else if (category) {
+            setDraft({ ...category });
           }
         }}
       />
+      {picked && !draft ? (
+        <Button kind="plain" label={`‘${picked.name}’ 영역 고치기·삭제`} onPress={() => setDraft({ ...picked })} />
+      ) : null}
       {draft ? (
         <View style={styles.form}>
           <TextField
@@ -79,9 +95,12 @@ export function CategoryEditor({ categories }: { categories: Category[] }) {
             disabled={!draft.name.trim()}
             onPress={() => {
               const body = { name: draft.name, color: draft.color };
-              finish(() =>
-                draft.id ? api('PUT', `/api/categories/${draft.id}`, body) : api('POST', '/api/categories', body),
-              );
+              finish(async () => {
+                const saved = draft.id
+                  ? await api<Category>('PUT', `/api/categories/${draft.id}`, body)
+                  : await api<Category>('POST', '/api/categories', body);
+                pick?.onChange(saved.id);
+              });
             }}
           />
           {draft.id ? (
@@ -89,9 +108,15 @@ export function CategoryEditor({ categories }: { categories: Category[] }) {
               kind="plain"
               label="영역 삭제(할 일은 남아요)"
               disabled={busy}
-              onPress={() => finish(() => api('DELETE', `/api/categories/${draft.id}`))}
+              onPress={() =>
+                finish(async () => {
+                  await api('DELETE', `/api/categories/${draft.id}`);
+                  pick?.onChange(null);
+                })
+              }
             />
           ) : null}
+          <Button kind="plain" label="닫기" disabled={busy} onPress={() => setDraft(null)} />
         </View>
       ) : null}
     </View>
